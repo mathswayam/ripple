@@ -56,9 +56,9 @@ test("five-step demo uses real APIs, no internet, no navigation, and restarts", 
   const started = Date.now();
   const status = page.getByTestId("feasibility-status");
   await step("Describe the event").click();
-  await expect(page.getByLabel("What are you planning?")).toHaveValue(
-    /Fall Fest Carnival/,
-  );
+  // The message moves into the answer and the box clears for the next one.
+  await expect(page.locator(".you-said")).toContainText("Fall Fest Carnival");
+  await expect(page.getByLabel("What are you planning?")).toHaveValue("");
   await expect(step("Move to the first workable date")).toBeEnabled();
   await expect(status).toHaveText("Not possible on this date");
   await step("Move to the first workable date").click();
@@ -127,7 +127,7 @@ test("accessible assistant, keyboard dialog, graph drag and responsive layouts",
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(item).toBeFocused();
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   const node = page.getByRole("button", { name: "Eagle Dining", exact: true });
   await node.scrollIntoViewIfNeeded();
   const before = await node.boundingBox();
@@ -146,7 +146,7 @@ test("accessible assistant, keyboard dialog, graph drag and responsive layouts",
   expect((await node.boundingBox())?.x).not.toBe(before.x);
   await audit(page);
 
-  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await page.getByRole("tab", { name: "Assistant", exact: true }).click();
   for (const width of [390, 768, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     expect(
@@ -198,7 +198,7 @@ for (const outage of ["transport", "gateway"] as const)
     await page.unroute("**/api/**");
     await page.getByRole("button", { name: "Reconnect", exact: true }).click();
     await expect(page.locator(".connection-banner")).toHaveCount(0);
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
     await expect(page.getByLabel("Food & catering amount")).toHaveValue(
       "260.00",
     );
@@ -209,11 +209,11 @@ test("knowledge, history and every dialog pass accessibility checks", async ({
 }) => {
   test.setTimeout(60000);
   await golden(page);
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click();
+  await page.getByRole("tab", { name: "Knowledge", exact: true }).click();
   await audit(page);
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   await audit(page);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await audit(page);
   await page
     .locator(".finding-row")
@@ -242,4 +242,28 @@ test("knowledge, history and every dialog pass accessibility checks", async ({
     .click();
   await audit(page);
   await page.keyboard.press("Escape");
+});
+
+test("a mistaken new event can be deleted after confirming; recorded events can't", async ({
+  page,
+}) => {
+  await golden(page);
+  // The demo event has documents and answers, so it stays on record.
+  await expect(page.getByRole("button", { name: "Delete event" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "New event", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "New event", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Delete event" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("can’t be undone");
+  await audit(page);
+  await dialog.getByRole("button", { name: "Delete event" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Fall Fest Carnival" }),
+  ).toBeVisible();
+  await expect(page.locator(".toast")).toContainText("Event deleted");
+  expect((await (await page.request.get("/api/events")).json()).length).toBe(1);
 });

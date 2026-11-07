@@ -223,6 +223,7 @@ export type EventView = EventSummary & {
   audit: { id: number; action: string; user_id: string; created_at: string }[];
   guidance: Guidance[];
   package: Package;
+  can_delete: boolean;
 };
 export type Me = {
   id: string;
@@ -248,6 +249,7 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
         ? options.headers
         : { "Content-Type": "application/json", ...options?.headers },
   });
+  if (res.status === 204) return undefined as T;
   if (!res.ok) {
     const b = await res.json().catch(() => ({ detail: res.statusText }));
     const detail =

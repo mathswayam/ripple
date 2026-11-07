@@ -95,6 +95,7 @@ class EventResponse(EventSummaryResponse):
     playbook: dict[str, Any] | None
     guidance: list[dict[str, Any]]
     package: dict[str, Any]
+    can_delete: bool
     packet_completeness: int
     scenario_date: str
 

@@ -16,7 +16,7 @@ With ports 3000 and 8000 free, run from the project directory:
 ./scripts/pitch.sh
 ```
 
-Open http://127.0.0.1:3000 in a 1440px laptop window. Click **Restart demo**. This explicitly signs in as Maya and restores the fictional golden event. It also works after the presentation ends as the incoming officer. The script sets local-only extraction mode; hosted LLM requests are disabled. No external fonts, CDNs, model keys, or university services are required.
+Open http://127.0.0.1:3000 in a 1440px laptop window. Click **Restart** in the demo bar at the bottom. This explicitly signs in as Maya and restores the fictional golden event. It also works after the presentation ends as the incoming officer. The script sets local-only extraction mode; hosted LLM requests are disabled. No external fonts, CDNs, model keys, or university services are required.
 
 ## 0–25 seconds: the problem
 

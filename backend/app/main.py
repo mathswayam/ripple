@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, Up
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import and_, delete, or_, select, update
 
 from app.auth import COOKIE, digest, document_access, event_access, identity, issue, member
 from app.db import DATA, Base, engine, get_db
@@ -55,7 +55,7 @@ from app.services.assistant.parser import local_parse, merge
 from app.services.documents.packet import compile_packet
 from app.services.extraction.parser import extract_pdf
 from app.services.policy.engine import evaluate
-from app.services.requirements.engine import LEVELS, RULES, applicable
+from app.services.requirements.engine import LEVELS, RULES, applicable, joined
 from app.services.security.documents import MAX_UPLOAD, inspect_pdf, safe_filename, validate_pdf
 from app.services.workflow.engine import audit, invalidate, recalculate, sync_tasks
 
@@ -192,6 +192,25 @@ def analyze(db, event, changed=None):
     return result
 
 
+def keep_reasons(db, event):
+    """Why an event must stay. A mistaken, empty event has no reasons and can be deleted."""
+    reasons = []
+    if db.scalar(select(Document.id).where(Document.event_id == event.id).limit(1)):
+        reasons.append("uploaded documents")
+    if db.scalar(select(Guidance.id).where(Guidance.event_id == event.id).limit(1)):
+        reasons.append("recorded answers")
+    if db.scalar(
+        select(WorkflowTask.id)
+        .where(WorkflowTask.event_id == event.id, WorkflowTask.status == "COMPLETED")
+        .where(WorkflowTask.key != "facts")
+        .limit(1)
+    ):
+        reasons.append("recorded approvals")
+    if db.scalar(select(EventInstance.id).where(EventInstance.previous_id == event.id).limit(1)):
+        reasons.append("a next-year plan built from it")
+    return reasons
+
+
 def event_view(db, event, user):
     analysis = analyze(db, event)
     tasks = list(
@@ -259,6 +278,7 @@ def event_view(db, event, user):
             )
         ],
         "package": build_package(analysis, f.data),
+        "can_delete": not keep_reasons(db, event),
         "packet_completeness": round(completed / max(1, len(tasks)) * 100),
         "scenario_date": str(SCENARIO_DATE),
     }
@@ -358,6 +378,35 @@ def create(body: EventCreate, user=Depends(identity), db=Depends(get_db)):
     view = event_view(db, event, user)
     db.commit()
     return view
+
+
+@app.delete("/api/events/{event_id}", status_code=204)
+def delete_event(event_id: int, user=Depends(identity), db=Depends(get_db)):
+    """Removes an event created by mistake. Events with records are kept for future officers."""
+    event, _ = event_access(db, user, event_id, True)
+    reasons = keep_reasons(db, event)
+    if reasons:
+        raise HTTPException(
+            409, f"This event has {joined(reasons)}, so it stays on record for future officers."
+        )
+    task_ids = select(WorkflowTask.id).where(WorkflowTask.event_id == event.id)
+    db.execute(delete(TaskEvidence).where(TaskEvidence.task_id.in_(task_ids)))
+    db.execute(delete(WorkflowTask).where(WorkflowTask.event_id == event.id))
+    db.execute(delete(EventFacts).where(EventFacts.event_id == event.id))
+    # The trail survives the event: earlier lines are detached and the deletion is logged.
+    db.execute(update(AuditEvent).where(AuditEvent.event_id == event.id).values(event_id=None))
+    db.add(
+        AuditEvent(
+            org_id=event.org_id,
+            event_id=None,
+            user_id=user["id"],
+            action="event_deleted",
+            detail={"event_id": event.id, "name": event.name},
+        )
+    )
+    db.delete(event)
+    db.commit()
+    return Response(status_code=204)
 
 
 @app.get("/api/events/{event_id}", response_model=EventResponse)

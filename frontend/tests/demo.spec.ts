@@ -31,6 +31,11 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
     );
   await page.getByRole("button", { name: "Check my plan" }).click();
   await expect(status).toHaveText("Doable, with questions to ask");
+  await expect(page.locator(".you-said")).toContainText("Dec 8");
+  // A follow-up only changes what it mentions.
+  await page.getByLabel("What are you planning?").fill("About 150 people.");
+  await page.getByRole("button", { name: "Check my plan" }).click();
+  await expect(page.locator(".event-meta")).toContainText("150 people");
   await expect(page.locator(".event-meta")).toContainText("Dec 8, 2026");
 
   // Ask once: an unclear rule becomes a recorded office answer.
@@ -47,7 +52,7 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
   await page.getByLabel("Close dialog").click();
 
   // Details: a real PDF upload keeps the plan; money math stays exact.
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByTestId("quote-total")).toHaveText("$725.40");
   await page.locator("input[type=file]").setInputFiles(sample("rha_quote"));
   await expect(
@@ -111,17 +116,17 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
 
   // A second person verifies the answer before it counts.
   await page.getByLabel("Demo perspective").selectOption("rha-advisor");
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click();
+  await page.getByRole("tab", { name: "Knowledge", exact: true }).click();
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(page.locator(".knowledge-entry.l2")).toContainText(
     "verified by Dr. Jordan Ellis",
   );
-  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await page.getByRole("tab", { name: "Assistant", exact: true }).click();
   await expect(page.locator(".pack-item").first()).toBeVisible();
   await expect(page.locator(".package")).toContainText(
     "Follow Event Services' answer",
   );
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await page
     .getByRole("button", { name: "Record internal review", exact: true })
     .click();
@@ -145,7 +150,7 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
   // The next officer inherits knowledge, not approvals or receipts.
   await page.getByLabel("Demo perspective").selectOption("rha-incoming");
   await expect(page.getByRole("heading", { name: HERO })).toBeVisible();
-  await page.getByRole("button", { name: "Knowledge", exact: true }).click();
+  await page.getByRole("tab", { name: "Knowledge", exact: true }).click();
   await page.locator(".restricted-document").first().click();
   await expect(page.locator(".toast.error")).toContainText("Restricted");
   await page.getByRole("button", { name: "Plan next year's event" }).click();
@@ -155,7 +160,7 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
   await expect(page.locator(".package")).toContainText(
     "Re-check last year's answer",
   );
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Confirm the plan" }),
   ).toBeEnabled();

@@ -2,7 +2,7 @@
 
 Before presenting: start both services, use a 1440px laptop window, and click **Restart**. You are Maya, the RHA treasurer. All people, quotes, receipts and office replies in the demo are synthetic. The policy excerpts come from public USM pages; see [POLICIES.md](./POLICIES.md).
 
-The demo bar runs five steps against the real backend. The app opens on the **Assistant** tab: one question, a mic, and the answer.
+The demo bar at the bottom of the screen runs five steps against the real backend; its button stays in the same place for every step. The app opens on the **Assistant** tab: one question, a mic, and the answer.
 
 | Time | Demo button | What happens on screen | What to say |
 |---|---|---|---|
@@ -20,6 +20,7 @@ The demo bar runs five steps against the real backend. The app opens on the **As
 - **"Does voice work?"** Click **Speak** (Chrome or Edge) and describe the event out loud.
 - **"Can a vendor's PDF approve itself?"** On the Details tab, drop `sample_data/poisoned_quote.pdf` into the quote box. Its "pre-approved by USM Procurement" text is flagged and changes nothing.
 - **"Who sees an org's answers?"** Only that organization, unless the advisor shares a verified answer. As Alex, open Knowledge and click last year's receipt: it's locked (HTTP 403). Sam (IEEE) can't see RHA's event at all.
+- **"What if someone creates an event by mistake?"** Click **New event**, then **Delete event**. Only events without records can be deleted, and RIPPLE asks first. The demo event can't be deleted, because it holds documents and answers.
 - **"Can RIPPLE approve a purchase?"** No. An office task completes only when the office's written approval is attached, and it's labeled *approval recorded*.
 
 No email is sent, no purchase is made, and no university system is contacted.

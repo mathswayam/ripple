@@ -14,6 +14,7 @@ import {
   DemoGuide,
   ConnectionBanner,
   HandoverStrip,
+  Mark,
 } from "@/components/workspace-states";
 import { z } from "zod";
 import {
@@ -33,6 +34,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsUpDown,
   CircleAlert,
   CircleHelp,
   Clock3,
@@ -44,14 +46,17 @@ import {
   Loader2,
   LockKeyhole,
   Mail,
+  MapPin,
   NotebookPen,
   Plus,
   Send,
   Share2,
+  Trash2,
   ShieldCheck,
   Sparkles,
   UploadCloud,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -77,7 +82,7 @@ const Graph = (props: React.ComponentProps<typeof LazyGraph>) => (
   <Suspense
     fallback={
       <div className="panel graph-panel loading">
-        <Loader2 className="spin" /> Loading…
+        <Loader2 className="spin" aria-hidden="true" /> Loading…
       </div>
     }
   >
@@ -114,11 +119,13 @@ const verdictRank = {
 };
 const prettyDate = (d: string | null | undefined, year = false) =>
   d
-    ? new Date(d + "T12:00:00").toLocaleDateString("en-US", {
+    ? new Intl.DateTimeFormat("en-US", {
         month: "short",
         day: "numeric",
         ...(year ? { year: "numeric" } : {}),
       })
+        .format(new Date(d + "T12:00:00"))
+        .replace(" ", "\u00a0")
     : "—";
 type AnswerForm = {
   topic: string;
@@ -153,6 +160,12 @@ const currency = (v: string | null | undefined) =>
         style: "currency",
         currency: "USD",
       }).format(Number(v));
+const stamp = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
@@ -177,14 +190,32 @@ export default function Home() {
     </QueryClientProvider>
   );
 }
+const tabs = [
+  ["assistant", "Assistant", Sparkles],
+  ["details", "Details", Layers3],
+  ["knowledge", "Knowledge", BookOpen],
+  ["history", "History", History],
+] as const;
+type Tab = (typeof tabs)[number][0];
+const tabFromUrl = (): Tab => {
+  const value = new URLSearchParams(location.search).get("tab");
+  return tabs.find(([id]) => id === value)?.[0] ?? "assistant";
+};
 function Workspace() {
   const qc = useQueryClient();
   const [eventId, setEventId] = useState<number | null>(null);
-  const [tab, setTab] = useState<
-    "assistant" | "details" | "playbook" | "audit"
-  >("assistant");
+  const [tab, setTabState] = useState<Tab>(tabFromUrl);
+  // The open tab lives in the URL so a reload or a shared link lands in the same place.
+  const setTab = useCallback((next: Tab) => {
+    setTabState(next);
+    const url = new URL(location.href);
+    if (next === "assistant") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
+    if (url.href !== location.href) history.replaceState(null, "", url);
+  }, []);
   const [demoStage, setDemoStage] = useState(0);
   const [askText, setAskText] = useState("");
+  const [said, setSaid] = useState<string | null>(null);
   const [assistantResult, setAssistantResult] = useState<{
     revision: number;
     package: Package;
@@ -198,6 +229,7 @@ function Workspace() {
     | "email"
     | "comparison"
     | "task"
+    | "delete"
     | null
   >(null);
   const [reqId, setReqId] = useState<string | null>(null);
@@ -322,7 +354,7 @@ function Workspace() {
         setConnected(false);
       if (err instanceof ApiError && err.status === 409) void refresh();
       notify(
-        err instanceof Error ? err.message : "Something went wrong.",
+        err instanceof Error ? err.message : "Something went wrong. Try again.",
         true,
       );
     } finally {
@@ -380,6 +412,9 @@ function Workspace() {
         revision: result.view.revision,
         package: result.package,
       });
+      // Like any assistant: the message moves into the answer and the box is ready for the next one.
+      setSaid(text);
+      setAskText("");
       if (result.assistant.note) notify(result.assistant.note);
       return result;
     });
@@ -399,8 +434,29 @@ function Workspace() {
     if (created) {
       setEventId(created.id);
       setAskText("");
+      setSaid(null);
       setTab("assistant");
     }
+  };
+  const deleteEvent = async () => {
+    if (!e) return;
+    const id = e.id;
+    const done = await perform(async () => {
+      await api(`/events/${id}`, { method: "DELETE" });
+      return true;
+    }, "Event deleted.");
+    if (!done) return;
+    setModal(null);
+    setSaid(null);
+    setAskText("");
+    setAssistantResult(null);
+    localStorage.removeItem("ripple-event");
+    qc.setQueryData<EventSummary[]>(["events", me.data?.id], (old) =>
+      (old ?? []).filter((item) => item.id !== id),
+    );
+    qc.removeQueries({ queryKey: ["event", id] });
+    setEventId(null);
+    setTab("assistant");
   };
   const commitWorkspace = (
     user: Me,
@@ -411,6 +467,7 @@ function Workspace() {
     qc.setQueryData(["events", user.id], collection);
     qc.setQueryData(["event", view.id, user.id], view);
     qc.setQueryData(["me"], user);
+    if (user.id !== me.data?.id) setSaid(null);
     setEventId(view.id);
     setDraft(view.facts);
     setConnected(true);
@@ -452,6 +509,7 @@ function Workspace() {
       setTab("assistant");
       setDemoStage(0);
       setAskText("");
+      setSaid(null);
       setAssistantResult(null);
     }, "Demo restarted.");
   const runDemoBeat = async () => {
@@ -580,6 +638,7 @@ function Workspace() {
       ]);
       qc.setQueryData(["event", result.id, me.data?.id], result);
       setEventId(result.id);
+      setSaid(null);
       await qc.invalidateQueries({ queryKey: ["events"] });
       setTab("assistant");
     }
@@ -631,7 +690,7 @@ function Workspace() {
   if (!e && (me.error || events.error || current.error))
     return (
       <div className="startup">
-        <CircleAlert />
+        <CircleAlert aria-hidden="true" />
         <h2>We couldn’t open the workspace</h2>
         <p>{(me.error || events.error || current.error)?.message}</p>
         <p>Start the FastAPI backend on port 8000, then retry.</p>
@@ -692,146 +751,56 @@ function Workspace() {
     assistantResult && assistantResult.revision === e.revision
       ? assistantResult.package
       : e.package;
+  const initials = (me.data?.name ?? "")
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("");
+  const venueLabel = venueOptions.find((v) => v.id === e.facts.venue)?.label;
+  const payer =
+    e.facts.funding_source === "university"
+      ? "University funds"
+      : e.facts.funding_source === "org_account"
+        ? "Own account"
+        : null;
+  // Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern).
+  const moveTab = (ev: React.KeyboardEvent, index: number) => {
+    const target: Record<string, number> = {
+      ArrowRight: index + 1,
+      ArrowLeft: index - 1,
+      Home: 0,
+      End: tabs.length - 1,
+    };
+    if (!(ev.key in target)) return;
+    ev.preventDefault();
+    const next = tabs[(target[ev.key] + tabs.length) % tabs.length][0];
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${me.data?.demo_only ? "has-dock" : ""}`}>
       <a className="skip-link" href="#workspace-main">
         Skip to content
       </a>
-      <div className="application">
-        <header className="topbar">
+      <header className="topbar dark-theme">
+        <div className="topbar-inner">
           <a className="brand" href="/">
-            RIPPLE
-            <span className="brand-divider" />
+            <Mark />
+            <span translate="no">RIPPLE</span>
           </a>
-          <div className="org-select">
-            <span className="org-icon">
-              <Users size={15} />
-            </span>
-            <span>
-              {orgName}
-              <small>Southern Miss</small>
-            </span>
-          </div>
+          <span className="org-name">
+            {orgName}
+            <small>Southern Miss</small>
+          </span>
           <div className="topbar-right">
-            <div className="profile-display">
-              <span>
-                <b>{me.data?.name}</b>
-                <small>{role?.replaceAll("_", " ")}</small>
-              </span>
-              <span className="avatar">
-                {me.data?.name
-                  .split(" ")
-                  .map((p) => p[0])
-                  .slice(0, 2)
-                  .join("")}
-              </span>
-            </div>
-          </div>
-        </header>
-        <main id="workspace-main" tabIndex={-1}>
-          {!connected && (
-            <ConnectionBanner
-              onRetry={() =>
-                perform(async () => {
-                  await api("/health");
-                  const verified = await api<Me>("/me");
-                  const collection = await api<EventSummary[]>("/events");
-                  const selected =
-                    collection.find((item) => item.id === eventId) ||
-                    collection[0];
-                  const view = await api<EventView>(`/events/${selected.id}`);
-                  commitWorkspace(verified, collection, view);
-                })
-              }
-            />
-          )}
-          <div className="event-heading">
-            <div>
-              <div className="event-switch">
-                {(events.data?.length ?? 0) > 1 && (
-                  <select
-                    className="event-picker"
-                    aria-label="Current event"
-                    value={eventId ?? ""}
-                    onChange={(ev) => setEventId(Number(ev.target.value))}
-                  >
-                    {events.data?.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.year} · {item.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {role !== "incoming_treasurer" && (
-                  <button
-                    className="text-button"
-                    disabled={busy || !connected}
-                    onClick={newEvent}
-                  >
-                    <Plus size={13} />
-                    New event
-                  </button>
-                )}
-                {me.data?.demo_only && (
-                  <span className="demo-badge">DEMO DATA</span>
-                )}
-              </div>
-              <h1>{e.name}</h1>
-              <div className="event-meta">
-                <span>
-                  <CalendarDays size={14} />
-                  {e.facts.event_date
-                    ? prettyDate(e.facts.event_date, true)
-                    : "No date"}
-                </span>
-                <span>
-                  <Users size={14} />
-                  {e.facts.attendee_count ?? "—"} people
-                </span>
-              </div>
-            </div>
-            <div className="heading-actions">
-              <button
-                className="button quiet"
-                onClick={exportPacket}
-                disabled={busy || !connected}
-              >
-                <ArrowDownToLine size={15} />
-                Download packet
-              </button>
-            </div>
-          </div>
-          {me.data?.demo_only && (
-            <DemoGuide
-              stage={demoStage}
-              busy={busy || !connected}
-              onAction={runDemoBeat}
-              onReset={resetDemo}
-            />
-          )}
-          <div className="workspace-bar">
-            <div className="tabs">
-              {(
-                [
-                  ["assistant", "Assistant", <Sparkles key="a" size={15} />],
-                  ["details", "Details", <Layers3 key="d" size={15} />],
-                  ["playbook", "Knowledge", <BookOpen key="k" size={15} />],
-                  ["audit", "History", <History key="h" size={15} />],
-                ] as const
-              ).map(([id, label, icon]) => (
-                <button
-                  key={id}
-                  className={tab === id ? "active" : ""}
-                  aria-pressed={tab === id}
-                  onClick={() => setTab(id)}
-                >
-                  {icon}
-                  {label}
-                </button>
-              ))}
-            </div>
             {me.data?.demo_only && (
-              <div className="perspective">
+              <span className="demo-badge">Demo data</span>
+            )}
+            <span className="avatar" aria-hidden="true">
+              {initials}
+            </span>
+            {me.data?.demo_only ? (
+              <span className="person-select">
                 <select
                   aria-label="Demo perspective"
                   value={me.data?.id}
@@ -844,18 +813,170 @@ function Workspace() {
                     </option>
                   ))}
                 </select>
-              </div>
+                <ChevronsUpDown size={14} aria-hidden="true" />
+              </span>
+            ) : (
+              <span className="profile-display">
+                <b>{me.data?.name}</b>
+                <small>{role?.replaceAll("_", " ")}</small>
+              </span>
             )}
           </div>
-          {role === "incoming_treasurer" && e.year < 2027 && (
-            <div className="info-banner">
-              <LockKeyhole size={17} />
-              Last year&apos;s event is read-only.
-              <button onClick={replay} disabled={busy}>
-                Plan next year&apos;s event <ArrowRight size={14} />
+        </div>
+      </header>
+      <section className="masthead dark-theme" aria-label="Event">
+        <svg
+          className="masthead-ripple"
+          viewBox="0 0 720 260"
+          preserveAspectRatio="xMaxYMid slice"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <g
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          >
+            {[40, 82, 124, 166, 208].map((y, i) => (
+              <path
+                key={y}
+                d={`M-20 ${y} c40 -20 80 -20 120 0 s80 20 120 0 s80 -20 120 0 s80 20 120 0 s80 -20 120 0 s80 20 120 0 s80 -20 120 0`}
+                strokeOpacity={1 - i * 0.18}
+              />
+            ))}
+          </g>
+        </svg>
+        <div className="masthead-inner">
+          <div className="event-heading">
+            <div className="event-title">
+              {(events.data?.length ?? 0) > 1 && (
+                <select
+                  className="event-picker"
+                  aria-label="Current event"
+                  value={eventId ?? ""}
+                  onChange={(ev) => {
+                    setEventId(Number(ev.target.value));
+                    setSaid(null);
+                  }}
+                >
+                  {events.data?.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.year} · {item.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <h1>{e.name}</h1>
+              <div className="event-meta">
+                <span>
+                  <CalendarDays size={14} aria-hidden="true" />
+                  {e.facts.event_date
+                    ? prettyDate(e.facts.event_date, true)
+                    : "No date"}
+                </span>
+                {e.facts.attendee_count != null && (
+                  <span>
+                    <Users size={14} aria-hidden="true" />
+                    {e.facts.attendee_count} people
+                  </span>
+                )}
+                {venueLabel && (
+                  <span>
+                    <MapPin size={14} aria-hidden="true" />
+                    {venueLabel}
+                  </span>
+                )}
+                {payer && (
+                  <span>
+                    <Wallet size={14} aria-hidden="true" />
+                    {payer}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="event-actions">
+              {e.can_delete && !readOnly && (
+                <button
+                  className="button ghost danger-ghost"
+                  disabled={busy || !connected}
+                  onClick={() => setModal("delete")}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  Delete event
+                </button>
+              )}
+              {role !== "incoming_treasurer" && (
+                <button
+                  className="button secondary"
+                  disabled={busy || !connected}
+                  onClick={newEvent}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  New event
+                </button>
+              )}
+              <button
+                className="button secondary"
+                onClick={exportPacket}
+                disabled={busy || !connected}
+              >
+                <ArrowDownToLine size={15} aria-hidden="true" />
+                Download packet
               </button>
             </div>
-          )}
+          </div>
+          <div className="tabs" role="tablist" aria-label="Sections">
+            {tabs.map(([id, label, Icon], index) => (
+              <button
+                key={id}
+                id={`tab-${id}`}
+                role="tab"
+                aria-selected={tab === id}
+                aria-controls="tab-panel"
+                tabIndex={tab === id ? 0 : -1}
+                onClick={() => setTab(id)}
+                onKeyDown={(ev) => moveTab(ev, index)}
+              >
+                <Icon size={15} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+      <main id="workspace-main" tabIndex={-1}>
+        {!connected && (
+          <ConnectionBanner
+            onRetry={() =>
+              perform(async () => {
+                await api("/health");
+                const verified = await api<Me>("/me");
+                const collection = await api<EventSummary[]>("/events");
+                const selected =
+                  collection.find((item) => item.id === eventId) ||
+                  collection[0];
+                const view = await api<EventView>(`/events/${selected.id}`);
+                commitWorkspace(verified, collection, view);
+              })
+            }
+          />
+        )}
+        {role === "incoming_treasurer" && e.year < 2027 && (
+          <div className="info-banner">
+            <LockKeyhole size={16} aria-hidden="true" />
+            <span>Last year&apos;s event is read-only.</span>
+            <button
+              className="button primary small"
+              onClick={replay}
+              disabled={busy}
+            >
+              Plan next year&apos;s event
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
           {e.year >= 2027 && tab === "assistant" && (
             <HandoverStrip
               lessons={e.playbook?.knowledge.lessons ?? []}
@@ -865,11 +986,12 @@ function Workspace() {
           {tab === "assistant" ? (
             <Assistant
               pkg={pkg}
+              said={said}
               busy={busy}
               readOnly={readOnly}
               text={askText}
               onText={setAskText}
-              onAsk={() => void askAssistant(askText)}
+              onAsk={() => askAssistant(askText)}
               onMove={(date) => void simulate({ ...draft, event_date: date })}
               onOpen={(id) => {
                 const r = requirements.find((x) => x.id === id);
@@ -999,7 +1121,7 @@ function Workspace() {
                       }}
                     >
                       <span className="upload-icon">
-                        <UploadCloud size={22} />
+                        <UploadCloud size={22} aria-hidden="true" />
                       </span>
                       <strong>Drop a quote PDF</strong>
                       <p>
@@ -1035,12 +1157,12 @@ function Workspace() {
                             <strong>{doc.filename}</strong>
                             <small>Quote</small>
                           </span>
-                          <ArrowUpRight size={15} />
+                          <ArrowUpRight size={15} aria-hidden="true" />
                         </button>
                       ))}
                     {suspicious && (
                       <div className="poison-notice">
-                        <ShieldCheck size={15} />
+                        <ShieldCheck size={15} aria-hidden="true" />
                         <span>
                           <b>Vendor instructions ignored</b>
                         </span>
@@ -1054,7 +1176,9 @@ function Workspace() {
                       <span>Vendor</span>
                       <input
                         value={draft.vendor.name ?? ""}
-                        placeholder="Unknown"
+                        placeholder="Vendor name…"
+                        name="vendor"
+                        autoComplete="off"
                         disabled={readOnly || busy}
                         onChange={(ev) =>
                           setDraft({
@@ -1100,6 +1224,9 @@ function Workspace() {
                             <span>$</span>
                             <input
                               aria-label={item.label + " amount"}
+                              name={item.field}
+                              autoComplete="off"
+                              inputMode="decimal"
                               type="number"
                               min="0"
                               step="0.01"
@@ -1125,6 +1252,9 @@ function Workspace() {
                           Sales tax{" "}
                           <input
                             aria-label="Sales tax"
+                            name="sales_tax"
+                            autoComplete="off"
+                            inputMode="decimal"
                             type="number"
                             step="0.01"
                             min="0"
@@ -1157,8 +1287,9 @@ function Workspace() {
                     </div>
                     <details className="provenance">
                       <summary>
-                        <FileText size={12} />
-                        Where these came from <ChevronDown size={12} />
+                        <FileText size={12} aria-hidden="true" />
+                        Where these came from{" "}
+                        <ChevronDown size={12} aria-hidden="true" />
                       </summary>
                       {e.provenance.slice(-8).map((p, i) => (
                         <div key={i}>
@@ -1201,100 +1332,102 @@ function Workspace() {
                       disabled={busy || readOnly || e.confirmed}
                       onClick={() => simulate(draft, true)}
                     >
-                      <Check size={15} />
+                      <Check size={15} aria-hidden="true" />
                       {e.confirmed ? "Plan confirmed" : "Confirm the plan"}
                     </button>
                   </div>
                 </section>
-                <Graph
-                  event={e}
-                  onRequirement={openRequirement}
-                  onTask={openTask}
-                />
-                <section className="panel action-panel" id="action-center">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>
-                        What it takes{" "}
-                        <span className="count">{actionCount}</span>
-                      </h2>
+                <div className="details-side">
+                  <section className="panel action-panel" id="action-center">
+                    <div className="panel-heading">
+                      <div>
+                        <h2>
+                          What it takes{" "}
+                          <span className="count">{actionCount}</span>
+                        </h2>
+                      </div>
                     </div>
-                  </div>
-                  <div className="action-body">
-                    <div className="action-list">
-                      {requirements.map((r) => (
-                        <button
-                          className={`finding-row ${r.verdict === "INFO" ? "info-row" : ""}`}
-                          key={r.id}
-                          onClick={() => openRequirement(r)}
-                        >
-                          <span
-                            className={`finding-indicator ${r.late ? "fail" : verdictTone[r.verdict]}`}
+                    <div className="action-body">
+                      <div className="action-list">
+                        {requirements.map((r) => (
+                          <button
+                            className={`finding-row ${r.verdict === "INFO" ? "info-row" : ""}`}
+                            key={r.id}
+                            onClick={() => openRequirement(r)}
                           >
-                            {r.verdict === "NOT_WITH_FUNDS" ? (
-                              <Ban size={13} />
-                            ) : r.verdict === "ASK" ? (
-                              <CircleHelp size={13} />
-                            ) : r.verdict === "ANSWERED" ? (
-                              <BadgeCheck size={13} />
-                            ) : r.verdict === "INFO" ? (
-                              <Info size={13} />
-                            ) : (
-                              <Clock3 size={13} />
-                            )}
-                          </span>
-                          <span>
-                            <b>{r.title}</b>
-                            <small>
-                              {r.late
-                                ? `Past deadline · was due ${prettyDate(r.due_date)}`
-                                : r.verdict === "NOT_WITH_FUNDS"
-                                  ? `${currency(r.amount)} · not with university funds`
-                                  : r.verdict === "ASK"
-                                    ? `Ask ${r.office.split(/·|→|\(/)[0].trim()}`
-                                    : r.verdict === "ANSWERED"
-                                      ? "Office answered · verified"
-                                      : r.due_date
-                                        ? `Due ${prettyDate(r.due_date)} · ${r.office.split(/·|→|\(/)[0].trim()}`
-                                        : r.office.split(/·|→|\(/)[0].trim()}
-                            </small>
-                          </span>
-                          <ChevronRight size={13} />
-                        </button>
-                      ))}
+                            <span
+                              className={`finding-indicator ${r.late ? "fail" : verdictTone[r.verdict]}`}
+                            >
+                              {r.verdict === "NOT_WITH_FUNDS" ? (
+                                <Ban size={13} aria-hidden="true" />
+                              ) : r.verdict === "ASK" ? (
+                                <CircleHelp size={13} aria-hidden="true" />
+                              ) : r.verdict === "ANSWERED" ? (
+                                <BadgeCheck size={13} aria-hidden="true" />
+                              ) : r.verdict === "INFO" ? (
+                                <Info size={13} aria-hidden="true" />
+                              ) : (
+                                <Clock3 size={13} aria-hidden="true" />
+                              )}
+                            </span>
+                            <span>
+                              <b>{r.title}</b>
+                              <small>
+                                {r.late
+                                  ? `Past deadline · was due ${prettyDate(r.due_date)}`
+                                  : r.verdict === "NOT_WITH_FUNDS"
+                                    ? `${currency(r.amount)} · not with university funds`
+                                    : r.verdict === "ASK"
+                                      ? `Ask ${r.office.split(/·|→|\(/)[0].trim()}`
+                                      : r.verdict === "ANSWERED"
+                                        ? "Office answered · verified"
+                                        : r.due_date
+                                          ? `Due ${prettyDate(r.due_date)} · ${r.office.split(/·|→|\(/)[0].trim()}`
+                                          : r.office.split(/·|→|\(/)[0].trim()}
+                              </small>
+                            </span>
+                            <ChevronRight size={13} aria-hidden="true" />
+                          </button>
+                        ))}
+                      </div>
+                      <div className="review-box">
+                        <span>
+                          <ShieldCheck size={16} aria-hidden="true" />
+                          <strong>Advisor review</strong>
+                        </span>
+                        <p>
+                          {taskFor("advisor")?.status === "COMPLETED"
+                            ? "Internal review recorded"
+                            : e.confirmed
+                              ? "Not reviewed yet"
+                              : "Waiting for the plan to be confirmed"}
+                        </p>
+                        {role === "advisor" && (
+                          <button
+                            className="button small full"
+                            disabled={
+                              busy ||
+                              readOnly ||
+                              !e.confirmed ||
+                              taskFor("advisor")?.status === "COMPLETED"
+                            }
+                            onClick={() =>
+                              transition(taskFor("advisor")!.id, "COMPLETED")
+                            }
+                          >
+                            Record internal review
+                            <LockKeyhole size={12} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="review-box">
-                      <span>
-                        <ShieldCheck size={16} />
-                        <strong>Advisor review</strong>
-                      </span>
-                      <p>
-                        {taskFor("advisor")?.status === "COMPLETED"
-                          ? "Internal review recorded"
-                          : e.confirmed
-                            ? "Not reviewed yet"
-                            : "Waiting for the plan to be confirmed"}
-                      </p>
-                      {role === "advisor" && (
-                        <button
-                          className="button small full"
-                          disabled={
-                            busy ||
-                            readOnly ||
-                            !e.confirmed ||
-                            taskFor("advisor")?.status === "COMPLETED"
-                          }
-                          onClick={() =>
-                            transition(taskFor("advisor")!.id, "COMPLETED")
-                          }
-                        >
-                          Record internal review
-                          <LockKeyhole size={12} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </section>
+                  </section>
+                  <Graph
+                    event={e}
+                    onRequirement={openRequirement}
+                    onTask={openTask}
+                  />
+                </div>
               </div>
               <section className="panel task-panel">
                 <div className="task-heading">
@@ -1325,11 +1458,11 @@ function Workspace() {
                               className={`task-symbol ${t.status === "COMPLETED" ? "completed" : ""}`}
                             >
                               {t.status === "COMPLETED" ? (
-                                <Check size={13} />
+                                <Check size={13} aria-hidden="true" />
                               ) : t.task_type === "official" ? (
-                                <LockKeyhole size={12} />
+                                <LockKeyhole size={12} aria-hidden="true" />
                               ) : (
-                                <FileCheck2 size={13} />
+                                <FileCheck2 size={13} aria-hidden="true" />
                               )}
                             </span>
                             <b>{t.title}</b>
@@ -1418,7 +1551,7 @@ function Workspace() {
                                 onClick={() => openTask(t)}
                               >
                                 {t.task_type === "question" ? "Ask" : "Open"}
-                                <ArrowRight size={12} />
+                                <ArrowRight size={12} aria-hidden="true" />
                               </button>
                             )}
                           </td>
@@ -1429,7 +1562,7 @@ function Workspace() {
                 </div>
               </section>
             </>
-          ) : tab === "playbook" ? (
+          ) : tab === "knowledge" ? (
             <section className="memory-layout">
               <div className="panel memory-main">
                 <h2>What we know</h2>
@@ -1457,7 +1590,7 @@ function Workspace() {
                 <div className="lead-times">
                   {e.playbook?.knowledge.lead_times?.map((v) => (
                     <div key={v.step}>
-                      <Clock3 size={18} />
+                      <Clock3 size={18} aria-hidden="true" />
                       <b>{v.days} days</b>
                       <span>{v.step}</span>
                       <small>{v.label}</small>
@@ -1482,12 +1615,12 @@ function Workspace() {
                           })
                         }
                       >
-                        <LockKeyhole size={15} />
+                        <LockKeyhole size={15} aria-hidden="true" />
                         <span>
                           {d.filename}
                           <small>{d.restricted ? "Locked" : "Open"}</small>
                         </span>
-                        <ArrowUpRight size={14} />
+                        <ArrowUpRight size={14} aria-hidden="true" />
                       </button>
                     ))}
                 </div>
@@ -1500,13 +1633,15 @@ function Workspace() {
                 e.audit.map((a) => (
                   <div className="audit-row" key={a.id}>
                     <span>
-                      <History size={16} />
+                      <History size={16} aria-hidden="true" />
                     </span>
                     <div>
                       <b>{a.action.replaceAll("_", " ")}</b>
                       <small>{a.user_id ?? "System"}</small>
                     </div>
-                    <time>{new Date(a.created_at).toLocaleString()}</time>
+                    <time dateTime={a.created_at}>
+                      {stamp.format(new Date(a.created_at))}
+                    </time>
                   </div>
                 ))
               ) : (
@@ -1514,33 +1649,44 @@ function Workspace() {
               )}
             </section>
           )}
-        </main>
-      </div>
+        </div>
+      </main>
+      {me.data?.demo_only && (
+        <DemoGuide
+          stage={demoStage}
+          busy={busy || !connected}
+          onAction={runDemoBeat}
+          onReset={resetDemo}
+        />
+      )}
       {identityPending && (
         <div className="privacy-curtain" role="status">
-          <ShieldCheck size={26} />
+          <ShieldCheck size={26} aria-hidden="true" />
           <strong>Verifying workspace access</strong>
           <span>Changing the authenticated demo identity…</span>
         </div>
       )}
       {busy && (
         <div className="working-indicator" role="status">
-          <Loader2 size={14} className="spin" />
-          Updating workspace…
+          <span className="sr-only">Updating…</span>
         </div>
       )}
       {toast && !modal && (
         <div
-          className={`toast ${toast.error ? "error" : ""}`}
+          className={`toast dark-theme ${toast.error ? "error" : ""}`}
           role={toast.error ? "alert" : "status"}
         >
-          {toast.error ? <CircleAlert size={18} /> : <Check size={18} />}
+          {toast.error ? (
+            <CircleAlert size={18} aria-hidden="true" />
+          ) : (
+            <Check size={18} aria-hidden="true" />
+          )}
           <span>{toast.text}</span>
           <button
             aria-label="Dismiss notification"
             onClick={() => setToast(null)}
           >
-            <X size={15} />
+            <X size={15} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -1559,7 +1705,9 @@ function Workspace() {
                     ? "Workflow task details"
                     : modal === "comparison"
                       ? "Compared with last year"
-                      : "Draft message"
+                      : modal === "delete"
+                        ? "Delete event"
+                        : "Draft message"
           }
         >
           {modal === "requirement" && requirement && (
@@ -1610,7 +1758,7 @@ function Workspace() {
                 return source ? (
                   <div className="source-card" key={id}>
                     <div>
-                      <FileText size={17} />
+                      <FileText size={17} aria-hidden="true" />
                       <b>{source.name}</b>
                     </div>
                     <p>{source.passage}</p>
@@ -1621,7 +1769,8 @@ function Workspace() {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Open the source <ArrowUpRight size={11} />
+                        Open the source{" "}
+                        <ArrowUpRight size={11} aria-hidden="true" />
                       </a>
                     ) : (
                       <small className="pending-link">Link pending</small>
@@ -1649,7 +1798,7 @@ function Workspace() {
                     className="button quiet"
                     onClick={() => draftQuestion(requirement)}
                   >
-                    <Send size={14} />
+                    <Send size={14} aria-hidden="true" />
                     Draft the question
                   </button>
                   <button
@@ -1657,7 +1806,7 @@ function Workspace() {
                     disabled={readOnly || busy}
                     onClick={() => openAnswer(requirement)}
                   >
-                    <NotebookPen size={14} />
+                    <NotebookPen size={14} aria-hidden="true" />
                     Record an answer
                   </button>
                 </div>
@@ -1695,6 +1844,8 @@ function Workspace() {
               <label className="field">
                 <span>Office or person</span>
                 <input
+                  name="office"
+                  autoComplete="off"
                   value={answerForm.office}
                   onChange={(ev) =>
                     setAnswerForm({ ...answerForm, office: ev.target.value })
@@ -1726,6 +1877,9 @@ function Workspace() {
                 <label className="field">
                   <span>Notice needed (days)</span>
                   <input
+                    name="lead_days"
+                    autoComplete="off"
+                    inputMode="numeric"
                     type="number"
                     min="1"
                     max="120"
@@ -1784,7 +1938,7 @@ function Workspace() {
                   }
                   onClick={saveAnswer}
                 >
-                  <NotebookPen size={14} />
+                  <NotebookPen size={14} aria-hidden="true" />
                   Save to knowledge
                 </button>
               </div>
@@ -1812,13 +1966,10 @@ function Workspace() {
               <button
                 className="button primary"
                 onClick={() =>
-                  perform(
-                    () => navigator.clipboard.writeText(email),
-                    "Copied.",
-                  )
+                  perform(() => navigator.clipboard.writeText(email), "Copied.")
                 }
               >
-                <Mail size={15} />
+                <Mail size={15} aria-hidden="true" />
                 Copy
               </button>
             </>
@@ -1838,6 +1989,27 @@ function Workspace() {
               }}
             />
           )}
+          {modal === "delete" && (
+            <>
+              <h2>Delete &ldquo;{e.name}&rdquo;?</h2>
+              <p className="modal-lead">
+                This removes the event and its plan. It can&rsquo;t be undone.
+              </p>
+              <div className="task-detail-actions">
+                <button className="button" onClick={() => setModal(null)}>
+                  Cancel
+                </button>
+                <button
+                  className="button danger"
+                  disabled={busy}
+                  onClick={deleteEvent}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  Delete event
+                </button>
+              </div>
+            </>
+          )}
           {modal === "comparison" && comparison && (
             <>
               <h2>Compared with last year</h2>
@@ -1852,7 +2024,7 @@ function Workspace() {
                     <p>
                       {k.applies_to_new_date
                         ? "Still applies to the new date."
-                        : `Re-check needed${k.valid_until ? `: it was valid until ${k.valid_until}` : ""}.`}
+                        : `Re-check needed${k.valid_until ? `: it was valid until ${prettyDate(k.valid_until, true)}` : ""}.`}
                     </p>
                   </div>
                 ))
@@ -1863,9 +2035,17 @@ function Workspace() {
               {comparison.changes.map((c) => (
                 <div className="comparison-row" key={c.id}>
                   <b>{c.title}</b>
-                  <span className="status-tag">{c.before}</span>
-                  <ArrowRight size={15} />
-                  <span className="status-tag">{c.after}</span>
+                  <span
+                    className={`status-tag ${verdictTone[c.before as Requirement["verdict"]] ?? ""}`}
+                  >
+                    {c.before}
+                  </span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                  <span
+                    className={`status-tag ${verdictTone[c.after as Requirement["verdict"]] ?? ""}`}
+                  >
+                    {c.after}
+                  </span>
                   <p>{c.detail}</p>
                 </div>
               ))}
@@ -1873,16 +2053,20 @@ function Workspace() {
           )}
           {toast && (
             <div
-              className={`dialog-toast ${toast.error ? "error" : ""}`}
+              className={`dialog-toast dark-theme ${toast.error ? "error" : ""}`}
               role={toast.error ? "alert" : "status"}
             >
-              {toast.error ? <CircleAlert size={17} /> : <Check size={17} />}
+              {toast.error ? (
+                <CircleAlert size={17} aria-hidden="true" />
+              ) : (
+                <Check size={17} aria-hidden="true" />
+              )}
               <span>{toast.text}</span>
               <button
                 aria-label="Dismiss notification"
                 onClick={() => setToast(null)}
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -1929,7 +2113,9 @@ function KnowledgeEntry({
         {g.scope?.venue
           ? ` · scope: ${g.scope.venue.replaceAll("_", " ")}`
           : ""}
-        {g.valid_until ? ` · re-check by ${g.valid_until}` : ""}
+        {g.valid_until
+          ? ` · re-check by ${prettyDate(g.valid_until, true)}`
+          : ""}
         {g.visibility === "campus" ? " · shared campus-wide" : ""}
       </small>
       {role === "advisor" && g.own_org && (
@@ -1940,7 +2126,7 @@ function KnowledgeEntry({
               disabled={busy}
               onClick={() => onAction(g, "verify")}
             >
-              <BadgeCheck size={13} /> Verify
+              <BadgeCheck size={13} aria-hidden="true" /> Verify
             </button>
           )}
           {g.level === 2 && g.verified_by && g.visibility === "org" && (
@@ -1949,7 +2135,7 @@ function KnowledgeEntry({
               disabled={busy}
               onClick={() => onAction(g, "share")}
             >
-              <Share2 size={13} /> Share with other orgs
+              <Share2 size={13} aria-hidden="true" /> Share with other orgs
             </button>
           )}
         </div>

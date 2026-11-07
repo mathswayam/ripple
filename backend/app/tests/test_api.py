@@ -560,3 +560,53 @@ def test_reloading_a_quote_keeps_the_officers_date(client):
     after = client.post(E + "/demo-quote?poisoned=true").json()
     assert after["facts"]["event_date"] == "2026-12-01"
     assert after["analysis"]["feasibility"]["status"] != "NOT_FEASIBLE_AS_PLANNED"
+
+
+def test_mistaken_event_can_be_deleted_and_leaves_an_audit_line(client):
+    r = client.post("/api/events", json={"name": "Oops event", "org_id": "rha"})
+    assert r.status_code == 200, r.text
+    new = r.json()
+    assert new["can_delete"] is True
+    eid = new["id"]
+    # Describing the plan doesn't make it worth keeping.
+    assert (
+        client.post(f"/api/events/{eid}/assistant", json={"text": "About 40 people"}).status_code
+        == 200
+    )
+    assert client.delete(f"/api/events/{eid}").status_code == 204
+    assert client.get(f"/api/events/{eid}").status_code == 404
+    assert all(e["id"] != eid for e in client.get("/api/events").json())
+    from app.models import AuditEvent
+
+    with SessionLocal() as db:
+        line = db.scalars(select(AuditEvent).where(AuditEvent.action == "event_deleted")).one()
+        assert line.detail == {"event_id": eid, "name": "Oops event"}
+        assert line.event_id is None
+
+
+def test_events_with_records_are_kept(client):
+    e = view(client)
+    assert e["can_delete"] is False
+    r = client.delete(E)
+    assert r.status_code == 409
+    assert "uploaded documents" in r.json()["detail"]
+    assert client.get(E).status_code == 200
+
+
+def test_delete_respects_organization_and_handover_rules(client):
+    eid = client.post("/api/events", json={"name": "RHA draft", "org_id": "rha"}).json()["id"]
+    login(client, "ieee-officer")
+    assert client.delete(f"/api/events/{eid}").status_code == 403
+    # Last year's event can't be deleted by the incoming officer (read-only),
+    # but a next-year plan created by mistake can be removed, and only while it has no records.
+    login(client, "rha-incoming")
+    assert client.delete(E).status_code == 403
+    replay = client.post(E + "/replay").json()
+    assert replay["can_delete"] is True
+    login(client, "rha-treasurer")
+    assert client.delete(f"/api/events/{eid}").status_code == 204
+    r = client.delete(E)
+    assert r.status_code == 409
+    assert "next-year plan" in r.json()["detail"]
+    login(client, "rha-incoming")
+    assert client.delete(f"/api/events/{replay['id']}").status_code == 204
