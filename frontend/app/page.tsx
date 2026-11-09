@@ -2449,15 +2449,30 @@ function Workspace() {
                 value={email}
                 onChange={(ev) => setEmail(ev.target.value)}
               />
-              <button
-                className="button primary"
-                onClick={() =>
-                  perform(() => navigator.clipboard.writeText(email), "Copied.")
-                }
-              >
-                <Mail size={15} aria-hidden="true" />
-                Copy
-              </button>
+              <div className="task-detail-actions">
+                <button
+                  className="button quiet"
+                  onClick={() =>
+                    perform(
+                      () => navigator.clipboard.writeText(email),
+                      "Copied.",
+                    )
+                  }
+                >
+                  Copy
+                </button>
+                {/* RIPPLE never sends mail: this opens Outlook with the draft filled in,
+                    and the officer adds the office's address and sends it. */}
+                <a
+                  className="button primary"
+                  href={outlookCompose(email)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Mail size={15} aria-hidden="true" />
+                  Send in Outlook
+                </a>
+              </div>
             </>
           )}
           {modal === "task" && e.tasks.find((t) => t.id === selectedTaskId) && (
@@ -2564,6 +2579,17 @@ function Workspace() {
       )}
     </div>
   );
+}
+// Outlook on the web (USM mail) with a draft's subject and message filled in.
+function outlookCompose(text: string) {
+  const [head, ...rest] = text.split("\n\n");
+  const subject = head
+    .split("\n")
+    .find((line) => line.startsWith("Subject:"))
+    ?.slice("Subject:".length)
+    .trim();
+  const body = subject === undefined ? text : rest.join("\n\n");
+  return `https://outlook.office.com/mail/deeplink/compose?subject=${encodeURIComponent(subject ?? "")}&body=${encodeURIComponent(body.trim())}`;
 }
 function KnowledgeEntry({
   g,
