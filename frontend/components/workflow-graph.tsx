@@ -36,6 +36,7 @@ import {
   Wallet,
 } from "lucide-react";
 import {
+  taskStatus,
   verdictLabel,
   verdictTone,
   type EventView,
@@ -74,7 +75,7 @@ type CardData = {
   onOpen: () => void;
 };
 type CardNode = Node<CardData>;
-const label = (status: string) => status.replaceAll("_", " ");
+const label = taskStatus;
 function Card({ data }: NodeProps<CardNode>) {
   const Icon = icons[data.kind] || GitBranch;
   return (
@@ -117,11 +118,12 @@ function Card({ data }: NodeProps<CardNode>) {
 }
 const nodeTypes = { card: Card };
 const rank: Record<string, number> = {
-  NOT_WITH_FUNDS: 0,
-  ASK: 1,
-  ACTION: 2,
-  ANSWERED: 3,
-  INFO: 4,
+  NOT_ALLOWED: 0,
+  NOT_WITH_FUNDS: 1,
+  ASK: 2,
+  ACTION: 3,
+  ANSWERED: 4,
+  INFO: 5,
 };
 const shortDate = (d: string) =>
   new Date(d + "T12:00:00").toLocaleDateString("en-US", {

@@ -1013,10 +1013,19 @@ h1 {
   min-width: 260px;
   max-width: min(420px, calc(100vw - 32px));
 }
-.dialog-toast {
+/* Pinned to the bottom of the dialog without taking space; the notice sits just above
+   the sticky button row (about 70px tall, 28px of it in the dialog's padding). */
+.dialog-toast-anchor {
   position: sticky;
-  bottom: 12px;
-  margin-top: 16px;
+  bottom: 0;
+  z-index: 2;
+  height: 0;
+}
+.dialog-toast {
+  position: absolute;
+  right: 0;
+  bottom: 54px;
+  left: 0;
   background: var(--gray-3);
 }
 .toast > svg,
@@ -1211,7 +1220,8 @@ h1 {
   background: var(--gray-a3);
   color: var(--text-2);
 }
-.package.not_feasible_as_planned .pack-icon {
+.package.not_feasible_as_planned .pack-icon,
+.package.changes_needed .pack-icon {
   background: var(--fail-tint);
   color: var(--fail);
 }
@@ -1248,6 +1258,90 @@ h1 {
 .pack-head > .button {
   flex: none;
   margin-top: 2px;
+}
+.pack-head > .track-link {
+  font-variant-numeric: tabular-nums;
+}
+.details-empty {
+  padding: 20px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+/* Tasks: a count, a thin gold bar, and why things are waiting. */
+.task-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+.task-progress {
+  max-width: 320px;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--gray-a4);
+  overflow: hidden;
+}
+.task-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--gold-mark);
+  transition: width var(--fast) var(--ease);
+}
+.task-hint {
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+#tasks {
+  scroll-margin-top: 72px;
+}
+/* Keep a scrolled-to answer clear of the dialog's footer buttons and notice. */
+dialog .knowledge-entry {
+  scroll-margin: 16px 0 150px;
+}
+/* Campus calendar heads-up: a caution, never a verdict. */
+.heads-up {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--gold);
+  background: var(--gold-tint);
+  font-size: 14px;
+}
+.heads-up > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--gold-text);
+}
+.heads-up > div {
+  min-width: 0;
+}
+.heads-up b {
+  font-weight: 600;
+}
+.heads-up ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.heads-up a {
+  text-decoration-color: var(--gold-text);
+}
+.heads-up li small {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.heads-up-alt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+}
+.heads-up-source {
+  display: block;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 12px;
 }
 .pack-missing {
   margin-top: 16px;
@@ -1389,6 +1483,80 @@ h1 {
 .recheck {
   color: var(--gold-text);
   font-weight: 500;
+}
+
+/* ---------- Ready for Eagle Hub (hand-off under the answer) ---------- */
+.panel.eaglehub {
+  margin-top: 16px;
+  border-left: 4px solid var(--gold);
+}
+.eaglehub .panel-heading p {
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.eaglehub .panel-heading > .button {
+  flex: none;
+}
+.eaglehub-list {
+  margin: 0;
+  padding: 0 20px 4px;
+}
+.eaglehub-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: start;
+  padding: 12px 0;
+}
+.eaglehub-row + .eaglehub-row {
+  border-top: 1px solid var(--line);
+}
+.eaglehub-row dt {
+  padding-top: 2px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.eaglehub-row dd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  min-width: 0;
+}
+.eaglehub-field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.eaglehub-field > span {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.eaglehub-field b {
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.eaglehub-field small {
+  color: var(--text-3);
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.eaglehub-row dd > .button {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .eaglehub-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .eaglehub .panel-heading {
+    flex-wrap: wrap;
+  }
 }
 
 /* ---------- Panels (Details, Knowledge, History) ---------- */
@@ -1617,10 +1785,14 @@ h1 {
   color: var(--text-2);
   font-size: 13px;
 }
+.quote-extra {
+  flex-wrap: wrap;
+}
 .quote-extra label {
   display: flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 .quote-extra input {
   width: 90px;

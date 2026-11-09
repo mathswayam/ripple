@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FileCheck2, LockKeyhole, UploadCloud } from "lucide-react";
-import type { EventView, Task } from "./types";
+import { taskStatus, type EventView, type Task } from "./types";
 export default function TaskDetail({
   task,
   event,
@@ -31,7 +31,7 @@ export default function TaskDetail({
     <>
       <h2>{task.title}</h2>
       <span className={`task-status ${task.status.toLowerCase()}`}>
-        {task.status.replaceAll("_", " ")}
+        {taskStatus(task.status)}
       </span>
       <p className="modal-lead">{task.required_evidence}</p>
       <div className="source-card">
@@ -54,7 +54,7 @@ export default function TaskDetail({
               <p key={id}>
                 <FileCheck2 size={14} aria-hidden="true" />
                 {dependency?.title}
-                <span>{dependency?.status.replaceAll("_", " ")}</span>
+                <span>{dependency ? taskStatus(dependency.status) : null}</span>
               </p>
             );
           })

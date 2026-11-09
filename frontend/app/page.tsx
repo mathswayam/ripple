@@ -8,6 +8,7 @@ import {
 } from "react";
 import TaskDetail from "@/components/task-detail";
 import Assistant from "@/components/assistant";
+import EagleHubPanel from "@/components/eagle-hub";
 import Dialog from "@/components/dialog";
 import {
   WorkspaceSkeleton,
@@ -75,6 +76,7 @@ import {
   type AssistantReply,
   type Guidance,
   type Activity,
+  taskStatus,
   verdictLabel,
   verdictTone,
 } from "@/components/types";
@@ -90,6 +92,32 @@ const Graph = (props: React.ComponentProps<typeof LazyGraph>) => (
     <LazyGraph {...props} />
   </Suspense>
 );
+// Which demo step the saved data has reached: 0 describe, 1 fix the date, 2 add the quote,
+// 3 track, 4 ask, 5 verify, 6 hand over, 7 done. Describe and fix the date are safe to repeat.
+const demoStageFrom = (
+  view: EventView,
+  collection: EventSummary[] = [],
+  role?: string,
+) => {
+  if (
+    role === "incoming_treasurer" ||
+    view.year >= 2027 ||
+    collection.some((x) => x.year >= 2027)
+  )
+    return 7;
+  const asked = view.guidance.filter(
+    (g) => g.level === 2 && g.own_org && g.topic === "inflatable",
+  );
+  if (asked.some((g) => g.verified_by)) return 6;
+  if (asked.length) return 5;
+  if (view.confirmed) return 4;
+  // A blank new event hasn't been described; a described one may still need its date fixed,
+  // then its quote.
+  if (!view.facts.event_date) return 0;
+  if (view.analysis.feasibility.status === "NOT_FEASIBLE_AS_PLANNED") return 1;
+  if (!view.documents.some((d) => d.category === "quote")) return 2;
+  return 3;
+};
 const demoUsers = [
   { id: "rha-treasurer", label: "Maya · RHA Treasurer" },
   { id: "rha-advisor", label: "Jordan · RHA Advisor" },
@@ -104,19 +132,37 @@ const activityOptions: { id: Activity; label: string }[] = [
   { id: "tent_or_stage", label: "Tent or stage" },
   { id: "performer", label: "DJ or speaker" },
   { id: "printing", label: "Printed flyers" },
+  { id: "movie", label: "Movie showing" },
+  { id: "raffle", label: "Raffle" },
+  { id: "bake_sale", label: "Bake sale" },
 ];
+// Plan facts that change the rules, shown as chips beside the activities.
+const factChips = [
+  { field: "outside_guests", label: "Open to the community" },
+  { field: "members_only", label: "Members only" },
+  { field: "money_collected", label: "Selling tickets or items" },
+  { field: "alcohol", label: "Alcohol" },
+] as const;
 const venueOptions = [
   { id: "outdoor_space", label: "Outdoor lawn" },
   { id: "union_complex", label: "Union Complex" },
   { id: "residence_hall", label: "Residence hall" },
+  { id: "academic_building", label: "Classroom or academic building" },
   { id: "campus_building", label: "Other building" },
 ];
+const foodOptions = [
+  { id: "eagle_dining", label: "Eagle Dining" },
+  { id: "caterer", label: "Another caterer" },
+  { id: "donated", label: "Donated" },
+  { id: "homemade", label: "Made by members" },
+];
 const verdictRank = {
-  NOT_WITH_FUNDS: 0,
-  ASK: 1,
-  ACTION: 2,
-  ANSWERED: 3,
-  INFO: 4,
+  NOT_ALLOWED: 0,
+  NOT_WITH_FUNDS: 1,
+  ASK: 2,
+  ACTION: 3,
+  ANSWERED: 4,
+  INFO: 5,
 };
 const prettyDate = (d: string | null | undefined, year = false) =>
   d
@@ -138,22 +184,50 @@ type AnswerForm = {
   venue: string;
   fictional: boolean;
 };
-// Clearly labeled fictional evidence for the walkthrough. Never presented as a USM decision.
+// A made-up office reply for the walkthrough. It's saved as fictional, the header says
+// "Demo data", and the presenter says it out loud.
 const demoAnswer = {
   topic: "inflatable",
   question:
     "Can we use a rented inflatable on an outdoor campus lawn for Fall Fest Carnival, and what do you need from us and the vendor?",
   answer:
-    "FICTIONAL DEMO REPLY, not a real USM decision. Physical Plant: an inflatable on the lawn can be approved under our supervision. Send the vendor's certificate of insurance, the anchoring plan (weights or stakes), and the rental agreement for Procurement contract review. Please allow 14 days.",
+    "An inflatable on the lawn can be approved under our supervision. Send the vendor's certificate of insurance, the anchoring plan (weights or stakes), and the rental agreement for Procurement contract review. Please allow 14 days.",
   level: 2 as const,
   office: "Physical Plant",
   lead_days: 14,
   scope: { venue: "outdoor_space" },
   fictional: true,
 };
-// Read aloud in the walkthrough; the date is 12 days out on purpose.
+// Read aloud in the walkthrough. Dec 2 is on purpose: 23 days from the Nov 9 demo is under
+// LSI's 4-week minimum, and on the real campus calendar it's the evening of SGA's
+// "Lighting the Way for the Holidays". One click moves it to a date that fixes both.
 const demoDescription =
-  "Fall Fest Carnival on the lawn Nov 15, about 120 students and families. Food from Pine & Plate, free t-shirts, gift card prizes and a bounce house. It's a larger event paid with SGA funds.";
+  "Fall Fest Carnival on the lawn Dec 2 at 6 pm, about 120 students and families. Food from Pine & Plate, free t-shirts, gift card prizes and a bounce house. It's a larger event paid with SGA funds.";
+// The question each office is asked, in plain words, when the rules can't settle it.
+const officeQuestions: Record<string, string> = {
+  inflatable:
+    "Can we have a rented inflatable on the lawn for this event? If so, what do you need from us and from the vendor, and how far ahead should we ask?",
+  structures:
+    "Can we set up a tent or stage for this event? What do you need from us, and how far ahead should we ask?",
+  police:
+    "Does this event need a University Police officer? If it does, how do we arrange and pay for one?",
+  contract: "Who should sign the vendor agreements for this event?",
+  food: "Can our members serve food they make themselves at this event? What do we need to do first?",
+  apparel: "How can we pay for shirts for this event?",
+  gift: "How can we pay for prizes for this event?",
+};
+const placePhrase: Record<string, string> = {
+  outdoor_space: "on an outdoor lawn on campus",
+  union_complex: "in the Union",
+  residence_hall: "in a residence hall",
+  academic_building: "in an academic building",
+  campus_building: "in a campus building",
+};
+// "18:30" -> "6:30 PM"
+const clockLabel = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
+};
 const currency = (v: string | null | undefined) =>
   v == null
     ? "Unknown"
@@ -346,13 +420,19 @@ function Workspace() {
       window.removeEventListener("online", check);
     };
   }, []);
+  const stageSynced = useRef(false);
   useEffect(() => {
     if (e) {
       setDraft(e.facts);
       localStorage.setItem("ripple-event", String(e.id));
-      if (e.year >= 2027) setDemoStage(5);
+      if (e.year >= 2027) setDemoStage(7);
+      else if (!stageSynced.current && e.playbook)
+        // The demo bar's step lives in this page, but its results live on the server.
+        // After a reload, continue from the saved data instead of starting over.
+        setDemoStage(demoStageFrom(e, events.data, role));
+      stageSynced.current = true;
     }
-  }, [e]);
+  }, [e, events.data, role]);
   useEffect(() => {
     if (toast) {
       const t = setTimeout(() => setToast(null), 6500);
@@ -422,6 +502,20 @@ function Workspace() {
     setReqId(r.id);
     setModal("requirement");
   }, []);
+  // Opens a requirement for the demo. After asking, it scrolls to the new office answer;
+  // after verifying, it stays at the top, where the verdict and the new due date are.
+  const showAnswer = (id: string, scrollToAnswer = true) => {
+    setReqId(id);
+    setModal("requirement");
+    if (!scrollToAnswer) return;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        document
+          .querySelector("dialog .knowledge-entry.l2")
+          ?.scrollIntoView({ block: "nearest" }),
+      ),
+    );
+  };
   const openTask = useCallback((task: Task) => {
     setSelectedTaskId(task.id);
     setModal("task");
@@ -557,20 +651,60 @@ function Workspace() {
       setAskText(demoDescription);
       if (await askAssistant(demoDescription)) setDemoStage(1);
     } else if (demoStage === 1) {
-      const earliest = e.analysis.feasibility.earliest_feasible_date;
-      if (!earliest || (await simulate({ ...e.facts, event_date: earliest })))
+      // The same date the answer's own button offers: the first that meets the deadline
+      // and, when the campus calendar is loaded, has no similar events.
+      const target =
+        e.calendar?.suggested_date ??
+        e.analysis.feasibility.earliest_feasible_date;
+      if (!target || (await simulate({ ...e.facts, event_date: target })))
         setDemoStage(2);
     } else if (demoStage === 2) {
-      const saved = await perform(async () => {
-        const updated = await post<EventView>(`/events/${e.id}/guidance`, {
-          ...demoAnswer,
-          scope: { ...demoAnswer.scope, event_date: e.facts.event_date },
-        });
-        updateCache(updated);
-        return updated;
-      }, "Answer saved. Waiting for advisor.");
-      if (saved) setDemoStage(3);
+      // Details: the caterer's quote goes in (or was dropped in by hand), and its prices
+      // show up in what it takes, the graph and the tasks.
+      setTab("details");
+      if (e.documents.some((d) => d.category === "quote")) setDemoStage(3);
+      else {
+        const updated = await perform(
+          () => post<EventView>(`/events/${e.id}/demo-quote`),
+          "Quote read.",
+        );
+        if (updated) {
+          updateCache(updated);
+          setDemoStage(3);
+        }
+      }
     } else if (demoStage === 3) {
+      // Confirm the plan, then show the tasks it unlocked.
+      if (e.confirmed || (await simulate(e.facts, true))) {
+        showTasks();
+        setDemoStage(4);
+      }
+    } else if (demoStage === 4) {
+      // Ask once, on screen: the inflatable opens with its rule, last year's note,
+      // and the office's (fictional) reply. Nothing is saved twice.
+      const inflatable = e.analysis.requirements.find(
+        (r) => r.id === "inflatable",
+      );
+      const open = inflatable?.verdict === "ASK";
+      const alreadyAsked = e.guidance.some(
+        (g) => g.level === 2 && g.own_org && g.topic === "inflatable",
+      );
+      const saved =
+        !open ||
+        alreadyAsked ||
+        (await perform(async () => {
+          const updated = await post<EventView>(`/events/${e.id}/guidance`, {
+            ...demoAnswer,
+            scope: { ...demoAnswer.scope, event_date: e.facts.event_date },
+          });
+          updateCache(updated);
+          return updated;
+        }, "Answer saved. Waiting for advisor."));
+      if (saved) {
+        if (inflatable) showAnswer("inflatable");
+        setDemoStage(5);
+      }
+    } else if (demoStage === 5) {
       await perform(async () => {
         const next = await authenticatedWorkspace("rha-advisor");
         const pending = next.view.guidance.find(
@@ -579,23 +713,48 @@ function Workspace() {
         if (pending) await post(`/guidance/${pending.id}/verify`);
         const view = await api<EventView>(`/events/${next.view.id}`);
         commitWorkspace(next.user, next.collection, view);
-        setDemoStage(4);
+        // The same dialog now shows the answer verified and the question settled.
+        showAnswer("inflatable", false);
+        setDemoStage(6);
       }, "Verified by advisor.");
     } else {
+      // Hand over: next year's treasurer opens what the org knows. Last year's event is
+      // read-only; "Plan next year's event" is there to click live if you want it.
       await perform(async () => {
         const next = await authenticatedWorkspace("rha-incoming");
-        const priorId = next.view.previous_id || next.view.id;
-        const view =
-          next.view.year >= 2027
-            ? next.view
-            : await post<EventView>(`/events/${priorId}/replay`);
-        const collection = await api<EventSummary[]>("/events");
-        commitWorkspace(next.user, collection, view);
-        setTab("assistant");
-        setDemoStage(5);
-      }, "Next year's plan created.");
+        commitWorkspace(next.user, next.collection, next.view);
+        setTab("knowledge");
+        // Start at the top, where the read-only notice and "What we know" are.
+        requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+        setDemoStage(7);
+      }, "Signed in as Alex, next year's treasurer.");
     }
   };
+  // On stage, a presentation clicker (PageDown or →) runs the next demo step. The first
+  // press closes an open dialog and the next one moves on. Typing is never intercepted.
+  const demoKey = useRef({ run: runDemoBeat, ready: false });
+  demoKey.current = {
+    run: runDemoBeat,
+    ready: !busy && connected && !!e && demoStage < 7,
+  };
+  useEffect(() => {
+    if (!me.data?.demo_only) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "PageDown" && ev.key !== "ArrowRight") return;
+      const target = ev.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable], [role=tablist], .react-flow",
+        )
+      )
+        return;
+      ev.preventDefault();
+      if (document.querySelector("dialog[open]")) setModal(null);
+      else if (demoKey.current.ready) void demoKey.current.run();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [me.data?.demo_only]);
   const saveAnswer = async () => {
     if (!e || !answerForm) return;
     const saved = await perform(
@@ -645,9 +804,27 @@ function Workspace() {
     });
     setModal("answer");
   };
+  // An email to the office that asks its question in the office's terms. The requirement's
+  // "Do this" line is written to the student, so it never goes in the email.
   const draftQuestion = (r: Requirement) => {
+    if (!e) return;
+    const f = e.facts;
+    const place = f.venue_name
+      ? `at ${f.venue_name}`
+      : f.location === "off_campus"
+        ? "off campus"
+        : (placePhrase[f.venue ?? ""] ?? "on campus");
+    const when = f.event_date
+      ? `on ${prettyDate(f.event_date, true)}${f.start_time ? ` at ${clockLabel(f.start_time)}` : ""}`
+      : "on a date we haven't set yet";
+    const people = f.attendee_count
+      ? `, for about ${f.attendee_count} people`
+      : "";
+    const question =
+      officeQuestions[r.id] ??
+      `What do we need to do about ${r.title.toLowerCase()} for this event, and how far ahead should we start?`;
     setEmail(
-      `To: ${r.office}\nSubject: Question about ${r.title.toLowerCase()} for ${e?.name}\n\nHello,\n\nWe're planning ${e?.name} on ${prettyDate(e?.facts.event_date, true)} at an ${venueOptions.find((v) => v.id === e?.facts.venue)?.label.toLowerCase() ?? "on-campus venue"}, for about ${e?.facts.attendee_count ?? "—"} people.\n\n${r.action}\n\nWe aren't assuming any approval. A written reply helps us keep a record for future officers.\n\nThank you,\n${me.data?.name}`,
+      `To: ${r.office}\nSubject: ${r.title} for ${e.name}\n\nHello,\n\nThe ${orgName} is planning ${e.name} ${when}, ${place}${people}.\n\n${question}\n\nCould you reply in writing? We keep answers for the officers who come after us.\n\nThank you,\n${me.data?.name}\n${orgName}`,
     );
     setModal("email");
   };
@@ -664,6 +841,8 @@ function Workspace() {
         `/events/${e.id}/extract?document_id=${doc.id}`,
       );
       updateCache(updated);
+      // Dropping the quote in by hand counts as the demo's "Add the caterer's quote" step.
+      setDemoStage((stage) => (stage === 2 ? 3 : stage));
       return updated;
     }, "Quote read.");
   };
@@ -679,10 +858,11 @@ function Workspace() {
         result,
       ]);
       qc.setQueryData(["event", result.id, me.data?.id], result);
+      // Switch the event and the tab together, so a reload never lands in between.
       setEventId(result.id);
+      setTab("assistant");
       setSaid(null);
       await qc.invalidateQueries({ queryKey: ["events"] });
-      setTab("assistant");
     }
   };
   const exportPacket = async () => {
@@ -767,6 +947,23 @@ function Workspace() {
   const suspicious = e.documents.some((d) => d.suspicious.length > 0);
   const requirement = requirements.find((r) => r.id === reqId) ?? null;
   const taskFor = (key: string) => e.tasks.find((t) => t.key === key);
+  const tasksDone = e.tasks.filter((t) => t.status === "COMPLETED").length;
+  // A new event shows only the question until its plan is described (in words or on Details).
+  const described = !!said || !!e.facts.event_date;
+  const showTasks = () => {
+    setTab("details");
+    // Wait for the Details tab to render, then bring the task list into view.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        document.getElementById("tasks")?.scrollIntoView({
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
+          block: "start",
+        }),
+      ),
+    );
+  };
   const compare = async () => {
     const result = await perform(() =>
       api<NonNullable<typeof comparison>>(`/events/${e.id}/comparison`),
@@ -798,13 +995,17 @@ function Workspace() {
     .map((p) => p[0])
     .slice(0, 2)
     .join("");
-  const venueLabel = venueOptions.find((v) => v.id === e.facts.venue)?.label;
+  const venueLabel =
+    e.facts.venue_name ??
+    venueOptions.find((v) => v.id === e.facts.venue)?.label;
   const payer =
-    e.facts.funding_source === "university"
-      ? "University funds"
-      : e.facts.funding_source === "org_account"
-        ? "Own account"
-        : null;
+    e.facts.funding_source === "sga"
+      ? "SGA funding"
+      : e.facts.funding_source === "university"
+        ? "University funds"
+        : e.facts.funding_source === "org_account"
+          ? "Own account"
+          : null;
   // Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern).
   const moveTab = (ev: React.KeyboardEvent, index: number) => {
     const target: Record<string, number> = {
@@ -952,6 +1153,9 @@ function Workspace() {
                   {e.facts.event_date
                     ? prettyDate(e.facts.event_date, true)
                     : "No date"}
+                  {e.facts.start_time
+                    ? ` · ${clockLabel(e.facts.start_time)}`
+                    : ""}
                 </span>
                 {e.facts.attendee_count != null && (
                   <span>
@@ -1062,20 +1266,40 @@ function Workspace() {
             />
           )}
           {tab === "assistant" ? (
-            <Assistant
-              pkg={pkg}
-              said={said}
-              busy={busy}
-              readOnly={readOnly}
-              text={askText}
-              onText={setAskText}
-              onAsk={() => askAssistant(askText)}
-              onMove={(date) => void simulate({ ...draft, event_date: date })}
-              onOpen={(id) => {
-                const r = requirements.find((x) => x.id === id);
-                if (r) openRequirement(r);
-              }}
-            />
+            <>
+              <Assistant
+                pkg={pkg}
+                said={said}
+                busy={busy}
+                readOnly={readOnly}
+                text={askText}
+                onText={setAskText}
+                onAsk={() => askAssistant(askText)}
+                onMove={(date) => void simulate({ ...draft, event_date: date })}
+                onOpen={(id) => {
+                  const r = requirements.find((x) => x.id === id);
+                  if (r) openRequirement(r);
+                }}
+                tracking={{
+                  confirmed: e.confirmed,
+                  done: tasksDone,
+                  total: e.tasks.length,
+                }}
+                onTrack={() =>
+                  void simulate(e.facts, true).then(
+                    (updated) => updated && showTasks(),
+                  )
+                }
+                onShowTasks={showTasks}
+                headsUp={e.calendar}
+                described={described}
+              />
+              {/* Eagle Hub's form answers only make sense once there's a workable plan. */}
+              {described &&
+                e.analysis.feasibility.status !== "NOT_FEASIBLE_AS_PLANNED" && (
+                  <EagleHubPanel event={e} />
+                )}
+            </>
           ) : tab === "details" ? (
             <>
               <div className="workspace-grid">
@@ -1100,19 +1324,57 @@ function Workspace() {
                         />
                       </label>
                       <label className="field">
-                        <span>Size</span>
-                        <select
-                          aria-label="Event size"
-                          value={draft.scale ?? ""}
+                        <span>Start time</span>
+                        <input
+                          type="time"
+                          aria-label="Start time"
+                          value={draft.start_time ?? ""}
                           disabled={readOnly || busy}
                           onChange={(ev) =>
-                            change("scale", ev.target.value || null)
+                            change("start_time", ev.target.value || null, false)
                           }
-                        >
-                          <option value="">Not sure</option>
-                          <option value="small">Smaller event</option>
-                          <option value="large">Larger event</option>
-                        </select>
+                          onBlur={() =>
+                            (draft.start_time ?? null) !==
+                              (e.facts.start_time ?? null) && simulate(draft)
+                          }
+                        />
+                      </label>
+                      <label className="field">
+                        <span>People</span>
+                        <input
+                          aria-label="Expected attendance"
+                          name="attendee_count"
+                          autoComplete="off"
+                          inputMode="numeric"
+                          type="number"
+                          min="1"
+                          step="1"
+                          placeholder={
+                            draft.scale === "large"
+                              ? "Larger event"
+                              : draft.scale === "small"
+                                ? "Smaller event"
+                                : "How many?"
+                          }
+                          value={draft.attendee_count ?? ""}
+                          disabled={readOnly || busy}
+                          onChange={(ev) =>
+                            change(
+                              "attendee_count",
+                              ev.target.value
+                                ? Math.max(
+                                    1,
+                                    Math.round(Number(ev.target.value)),
+                                  )
+                                : null,
+                              false,
+                            )
+                          }
+                          onBlur={() =>
+                            draft.attendee_count !== e.facts.attendee_count &&
+                            simulate(draft)
+                          }
+                        />
                       </label>
                       <label className="field">
                         <span>Where</span>
@@ -1143,8 +1405,29 @@ function Workspace() {
                           }
                         >
                           <option value="unknown">Not sure yet</option>
-                          <option value="university">University funds</option>
+                          <option value="sga">SGA funding (SOF)</option>
+                          <option value="university">
+                            Other university funds
+                          </option>
                           <option value="org_account">Our own account</option>
+                        </select>
+                      </label>
+                      <label className="field">
+                        <span>Food from</span>
+                        <select
+                          aria-label="Food from"
+                          value={draft.food_source ?? ""}
+                          disabled={readOnly || busy}
+                          onChange={(ev) =>
+                            change("food_source", ev.target.value || null)
+                          }
+                        >
+                          <option value="">Not sure or no food</option>
+                          {foodOptions.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.label}
+                            </option>
+                          ))}
                         </select>
                       </label>
                     </div>
@@ -1168,19 +1451,22 @@ function Workspace() {
                           {a.label}
                         </label>
                       ))}
-                      <label
-                        className={`chip ${draft.outside_guests ? "on" : ""}`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={!!draft.outside_guests}
-                          disabled={readOnly || busy}
-                          onChange={(ev) =>
-                            change("outside_guests", ev.target.checked)
-                          }
-                        />
-                        Open to the community
-                      </label>
+                      {factChips.map((c) => (
+                        <label
+                          key={c.field}
+                          className={`chip ${draft[c.field] ? "on" : ""}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={!!draft[c.field]}
+                            disabled={readOnly || busy}
+                            onChange={(ev) =>
+                              change(c.field, ev.target.checked)
+                            }
+                          />
+                          {c.label}
+                        </label>
+                      ))}
                     </div>
                     <div className="section-label">QUOTE</div>
                     <button
@@ -1247,11 +1533,10 @@ function Workspace() {
                       </div>
                     )}
                     <div className="section-label">
-                      FROM THE QUOTE{" "}
-                      <span className="soft-badge">Verify values</span>
+                      COSTS <span className="soft-badge">Verify values</span>
                     </div>
                     <label className="field">
-                      <span>Vendor</span>
+                      <span>Quote from</span>
                       <input
                         value={draft.vendor.name ?? ""}
                         placeholder="Vendor name…"
@@ -1280,51 +1565,69 @@ function Workspace() {
                             field: "food_amount",
                             label: "Food & catering",
                             category: "Food",
+                            rule: "food",
+                            planned: draft.activities.includes("food"),
                           },
                           {
                             field: "apparel_amount",
                             label: "Custom apparel",
-                            category: "Apparel",
+                            category: "Shirts",
+                            rule: "apparel",
+                            planned:
+                              draft.activities.includes("giveaway_apparel"),
                           },
                           {
+                            // Gift cards are a checkbox in the plan; a price box only
+                            // appears when a quote already lists them.
                             field: "gift_card_amount",
                             label: "Gift cards",
-                            category: "Restricted",
+                            category: "Prizes",
+                            rule: "gift",
+                            planned: false,
                           },
                         ] as const
-                      ).map((item) => (
-                        <div className="line-item" key={item.field}>
-                          <span>
-                            <b>{item.label}</b>
-                            <small>{item.category}</small>
-                          </span>
-                          <label className="money-field">
-                            <span>$</span>
-                            <input
-                              aria-label={item.label + " amount"}
-                              name={item.field}
-                              autoComplete="off"
-                              inputMode="decimal"
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={draft[item.field] ?? ""}
-                              disabled={busy || readOnly}
-                              onChange={(ev) =>
-                                change(
-                                  item.field,
-                                  ev.target.value || null,
-                                  false,
-                                )
-                              }
-                              onBlur={() =>
-                                draft[item.field] !== e.facts[item.field] &&
-                                simulate(draft)
-                              }
-                            />
-                          </label>
-                        </div>
-                      ))}
+                      )
+                        .filter(
+                          (item) => item.planned || e.facts[item.field] != null,
+                        )
+                        .map((item) => (
+                          <div className="line-item" key={item.field}>
+                            <span>
+                              <b>{item.label}</b>
+                              <small>
+                                {requirements.find((r) => r.id === item.rule)
+                                  ?.verdict === "NOT_WITH_FUNDS"
+                                  ? "Not with university money"
+                                  : item.category}
+                              </small>
+                            </span>
+                            <label className="money-field">
+                              <span>$</span>
+                              <input
+                                aria-label={item.label + " amount"}
+                                name={item.field}
+                                autoComplete="off"
+                                inputMode="decimal"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={draft[item.field] ?? ""}
+                                disabled={busy || readOnly}
+                                onChange={(ev) =>
+                                  change(
+                                    item.field,
+                                    ev.target.value || null,
+                                    false,
+                                  )
+                                }
+                                onBlur={() =>
+                                  draft[item.field] !== e.facts[item.field] &&
+                                  simulate(draft)
+                                }
+                              />
+                            </label>
+                          </div>
+                        ))}
                       <div className="quote-extra">
                         <label>
                           Sales tax{" "}
@@ -1385,9 +1688,19 @@ function Workspace() {
                         </label>
                       </div>
                       <div className="quote-total">
-                        <span>Quote total</span>
+                        <span>
+                          {e.analysis.budget.total == null &&
+                          Number(e.analysis.budget.so_far) > 0
+                            ? "Priced so far"
+                            : "Total"}
+                        </span>
                         <strong data-testid="quote-total">
-                          {currency(e.analysis.budget.total)}
+                          {currency(
+                            e.analysis.budget.total ??
+                              (Number(e.analysis.budget.so_far) > 0
+                                ? e.analysis.budget.so_far
+                                : null),
+                          )}
                         </strong>
                       </div>
                       {(e.analysis.budget.missing?.length ?? 0) > 0 && (
@@ -1455,229 +1768,278 @@ function Workspace() {
                   </div>
                 </section>
                 <div className="details-side">
-                  <section className="panel action-panel" id="action-center">
-                    <div className="panel-heading">
-                      <div>
-                        <h2>
-                          What it takes{" "}
-                          <span className="count">{actionCount}</span>
-                        </h2>
-                      </div>
-                    </div>
-                    <div className="action-body">
-                      <div className="action-list">
-                        {requirements.map((r) => (
-                          <button
-                            className={`finding-row ${r.verdict === "INFO" ? "info-row" : ""}`}
-                            key={r.id}
-                            onClick={() => openRequirement(r)}
-                          >
-                            <span
-                              className={`finding-indicator ${r.late ? "fail" : verdictTone[r.verdict]}`}
-                            >
-                              {r.verdict === "NOT_WITH_FUNDS" ? (
-                                <Ban size={13} aria-hidden="true" />
-                              ) : r.verdict === "ASK" ? (
-                                <CircleHelp size={13} aria-hidden="true" />
-                              ) : r.verdict === "ANSWERED" ? (
-                                <BadgeCheck size={13} aria-hidden="true" />
-                              ) : r.verdict === "INFO" ? (
-                                <Info size={13} aria-hidden="true" />
-                              ) : (
-                                <Clock3 size={13} aria-hidden="true" />
-                              )}
-                            </span>
-                            <span>
-                              <b>{r.title}</b>
-                              <small>
-                                {r.late
-                                  ? `Past deadline · was due ${prettyDate(r.due_date)}`
-                                  : r.verdict === "NOT_WITH_FUNDS"
-                                    ? `${currency(r.amount)} · not with university funds`
-                                    : r.verdict === "ASK"
-                                      ? `Ask ${r.office.split(/·|→|\(/)[0].trim()}`
-                                      : r.verdict === "ANSWERED"
-                                        ? "Office answered · verified"
-                                        : r.due_date
-                                          ? `Due ${prettyDate(r.due_date)} · ${r.office.split(/·|→|\(/)[0].trim()}`
-                                          : r.office.split(/·|→|\(/)[0].trim()}
-                              </small>
-                            </span>
-                            <ChevronRight size={13} aria-hidden="true" />
-                          </button>
-                        ))}
-                      </div>
-                      <div className="review-box">
-                        <span>
-                          <ShieldCheck size={16} aria-hidden="true" />
-                          <strong>Advisor review</strong>
-                        </span>
-                        <p>
-                          {taskFor("advisor")?.status === "COMPLETED"
-                            ? "Internal review recorded"
-                            : e.confirmed
-                              ? "Not reviewed yet"
-                              : "Waiting for the plan to be confirmed"}
-                        </p>
-                        {role === "advisor" && (
-                          <button
-                            className="button small full"
-                            disabled={
-                              busy ||
-                              readOnly ||
-                              !e.confirmed ||
-                              taskFor("advisor")?.status === "COMPLETED"
-                            }
-                            onClick={() =>
-                              transition(taskFor("advisor")!.id, "COMPLETED")
-                            }
-                          >
-                            Record internal review
-                            <LockKeyhole size={12} aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </section>
-                  <Graph
-                    event={e}
-                    onRequirement={openRequirement}
-                    onTask={openTask}
-                  />
-                </div>
-              </div>
-              <section className="panel task-panel">
-                <div className="task-heading">
-                  <div>
-                    <h2>
-                      Tasks{" "}
-                      <span className="count">{e.tasks.length} tasks</span>
-                    </h2>
-                  </div>
-                </div>
-                <div className="task-table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>TASK</th>
-                        <th>OFFICE</th>
-                        <th>DUE</th>
-                        <th>OWNER</th>
-                        <th>STATUS</th>
-                        <th>NEXT</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {e.tasks.map((t) => (
-                        <tr key={t.id}>
-                          <td>
-                            <span
-                              className={`task-symbol ${t.status === "COMPLETED" ? "completed" : ""}`}
-                            >
-                              {t.status === "COMPLETED" ? (
-                                <Check size={13} aria-hidden="true" />
-                              ) : t.task_type === "official" ? (
-                                <LockKeyhole size={12} aria-hidden="true" />
-                              ) : (
-                                <FileCheck2 size={13} aria-hidden="true" />
-                              )}
-                            </span>
-                            <b>{t.title}</b>
-                            {t.task_type === "question" && (
-                              <small className="authority-label">
-                                Question
-                              </small>
-                            )}
-                          </td>
-                          <td className="office-cell">{t.office ?? "—"}</td>
-                          <td>
-                            {t.due_date ? (
-                              <span
-                                className={`due ${t.due_date < e.scenario_date && t.status !== "COMPLETED" ? "late" : ""}`}
-                              >
-                                {prettyDate(t.due_date)}
-                                {t.due_date < e.scenario_date &&
-                                  t.status !== "COMPLETED" &&
-                                  " · late"}
-                              </span>
-                            ) : t.task_type === "official" ||
-                              t.task_type === "question" ? (
-                              <span className="due unknown">Ask them</span>
-                            ) : (
-                              <span className="due">—</span>
-                            )}
-                          </td>
-                          <td>
-                            <select
-                              className="owner-select"
-                              aria-label={`Assign ${t.title}`}
-                              disabled={busy || readOnly}
-                              value={t.assigned_user_id ?? ""}
-                              onChange={(ev) =>
-                                perform(async () => {
-                                  await post(
-                                    `/events/${e.id}/tasks/${t.id}/assign`,
-                                    { user_id: ev.target.value },
-                                  );
-                                  await refresh();
-                                }, "Assigned.")
-                              }
-                            >
-                              <option value="">
-                                {t.owner_role.replaceAll("_", " ")}
-                              </option>
-                              {demoUsers
-                                .filter((u) =>
-                                  org === "ieee"
-                                    ? u.id.startsWith("ieee")
-                                    : u.id.startsWith("rha"),
-                                )
-                                .map((u) => (
-                                  <option key={u.id} value={u.id}>
-                                    {u.label.split(" · ")[0]}
-                                  </option>
-                                ))}
-                            </select>
-                          </td>
-                          <td>
-                            <span
-                              className={`task-status ${t.status.toLowerCase()}`}
-                            >
-                              {t.status.replaceAll("_", " ")}
-                            </span>
-                          </td>
-                          <td>
-                            {t.key === "facts" ? (
-                              <span className="success-text">
-                                {e.confirmed ? "Done" : "—"}
-                              </span>
-                            ) : t.status === "COMPLETED" ? (
-                              <span className="success-text">
-                                {t.task_type === "internal_review"
-                                  ? "Internal review recorded"
-                                  : t.task_type === "official"
-                                    ? "Approval recorded"
-                                    : t.task_type === "question"
-                                      ? "Answered"
-                                      : "Done"}
-                              </span>
-                            ) : (
+                  {!described ? (
+                    <section className="panel details-empty">
+                      <p>
+                        Describe the plan here or on the Assistant tab. What it
+                        takes, who&apos;s involved and the tasks show up here.
+                      </p>
+                    </section>
+                  ) : (
+                    <>
+                      <section
+                        className="panel action-panel"
+                        id="action-center"
+                      >
+                        <div className="panel-heading">
+                          <div>
+                            <h2>
+                              What it takes{" "}
+                              <span className="count">{actionCount}</span>
+                            </h2>
+                          </div>
+                        </div>
+                        <div className="action-body">
+                          <div className="action-list">
+                            {requirements.map((r) => (
                               <button
-                                className="text-button"
-                                disabled={readOnly || busy}
-                                onClick={() => openTask(t)}
+                                className={`finding-row ${r.verdict === "INFO" ? "info-row" : ""}`}
+                                key={r.id}
+                                onClick={() => openRequirement(r)}
                               >
-                                {t.task_type === "question" ? "Ask" : "Open"}
-                                <ArrowRight size={12} aria-hidden="true" />
+                                <span
+                                  className={`finding-indicator ${r.late ? "fail" : verdictTone[r.verdict]}`}
+                                >
+                                  {r.verdict === "NOT_WITH_FUNDS" ||
+                                  r.verdict === "NOT_ALLOWED" ? (
+                                    <Ban size={13} aria-hidden="true" />
+                                  ) : r.verdict === "ASK" ? (
+                                    <CircleHelp size={13} aria-hidden="true" />
+                                  ) : r.verdict === "ANSWERED" ? (
+                                    <BadgeCheck size={13} aria-hidden="true" />
+                                  ) : r.verdict === "INFO" ? (
+                                    <Info size={13} aria-hidden="true" />
+                                  ) : (
+                                    <Clock3 size={13} aria-hidden="true" />
+                                  )}
+                                </span>
+                                <span>
+                                  <b>{r.title}</b>
+                                  <small>
+                                    {r.late
+                                      ? `Past deadline · was due ${prettyDate(r.due_date)}`
+                                      : r.verdict === "NOT_ALLOWED"
+                                        ? "Not allowed on campus"
+                                        : r.verdict === "NOT_WITH_FUNDS"
+                                          ? r.amount
+                                            ? `${currency(r.amount)} · not with university funds`
+                                            : "Not with university funds"
+                                          : r.verdict === "ASK"
+                                            ? `Ask ${r.office.split(/·|→|\(/)[0].trim()}`
+                                            : r.verdict === "ANSWERED"
+                                              ? "Office answered · verified"
+                                              : r.due_date
+                                                ? `Due ${prettyDate(r.due_date)} · ${r.office.split(/·|→|\(/)[0].trim()}`
+                                                : r.office
+                                                    .split(/·|→|\(/)[0]
+                                                    .trim()}
+                                  </small>
+                                </span>
+                                <ChevronRight size={13} aria-hidden="true" />
+                              </button>
+                            ))}
+                          </div>
+                          <div className="review-box">
+                            <span>
+                              <ShieldCheck size={16} aria-hidden="true" />
+                              <strong>Advisor review</strong>
+                            </span>
+                            <p>
+                              {taskFor("advisor")?.status === "COMPLETED"
+                                ? "Internal review recorded"
+                                : e.confirmed
+                                  ? "Not reviewed yet"
+                                  : "Waiting for the plan to be confirmed"}
+                            </p>
+                            {role === "advisor" && (
+                              <button
+                                className="button small full"
+                                disabled={
+                                  busy ||
+                                  readOnly ||
+                                  !e.confirmed ||
+                                  taskFor("advisor")?.status === "COMPLETED"
+                                }
+                                onClick={() =>
+                                  transition(
+                                    taskFor("advisor")!.id,
+                                    "COMPLETED",
+                                  )
+                                }
+                              >
+                                Record internal review
+                                <LockKeyhole size={12} aria-hidden="true" />
                               </button>
                             )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </div>
+                        </div>
+                      </section>
+                      <Graph
+                        event={e}
+                        onRequirement={openRequirement}
+                        onTask={openTask}
+                      />
+                    </>
+                  )}
                 </div>
-              </section>
+              </div>
+              {described && (
+                <section className="panel task-panel" id="tasks">
+                  <div className="task-heading">
+                    <div>
+                      <h2>
+                        Tasks{" "}
+                        <span className="count" data-testid="task-progress">
+                          {tasksDone} of {e.tasks.length} done
+                        </span>
+                      </h2>
+                      <div
+                        className="task-progress"
+                        role="progressbar"
+                        aria-label="Tasks done"
+                        aria-valuemin={0}
+                        aria-valuemax={e.tasks.length}
+                        aria-valuenow={tasksDone}
+                      >
+                        <span
+                          style={{
+                            width: `${e.tasks.length ? (100 * tasksDone) / e.tasks.length : 0}%`,
+                          }}
+                        />
+                      </div>
+                      {!e.confirmed && (
+                        <p className="task-hint">
+                          Tasks wait until the plan is confirmed. Check the
+                          plan, then press &ldquo;Confirm the plan&rdquo; (or
+                          &ldquo;Start tracking&rdquo; on the Assistant tab).
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="task-table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>TASK</th>
+                          <th>OFFICE</th>
+                          <th>DUE</th>
+                          <th>OWNER</th>
+                          <th>STATUS</th>
+                          <th>NEXT</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {e.tasks.map((t) => (
+                          <tr key={t.id}>
+                            <td>
+                              <span
+                                className={`task-symbol ${t.status === "COMPLETED" ? "completed" : ""}`}
+                              >
+                                {t.status === "COMPLETED" ? (
+                                  <Check size={13} aria-hidden="true" />
+                                ) : t.task_type === "official" ? (
+                                  <LockKeyhole size={12} aria-hidden="true" />
+                                ) : (
+                                  <FileCheck2 size={13} aria-hidden="true" />
+                                )}
+                              </span>
+                              <b>{t.title}</b>
+                              {t.task_type === "question" && (
+                                <small className="authority-label">
+                                  Question
+                                </small>
+                              )}
+                            </td>
+                            <td className="office-cell">{t.office ?? "—"}</td>
+                            <td>
+                              {t.due_date ? (
+                                <span
+                                  className={`due ${t.due_date < e.scenario_date && t.status !== "COMPLETED" ? "late" : ""}`}
+                                >
+                                  {prettyDate(t.due_date)}
+                                  {t.due_date < e.scenario_date &&
+                                    t.status !== "COMPLETED" &&
+                                    " · late"}
+                                </span>
+                              ) : t.task_type === "official" ||
+                                t.task_type === "question" ? (
+                                <span className="due unknown">Ask them</span>
+                              ) : (
+                                <span className="due">—</span>
+                              )}
+                            </td>
+                            <td>
+                              <select
+                                className="owner-select"
+                                aria-label={`Assign ${t.title}`}
+                                disabled={busy || readOnly}
+                                value={t.assigned_user_id ?? ""}
+                                onChange={(ev) =>
+                                  perform(async () => {
+                                    await post(
+                                      `/events/${e.id}/tasks/${t.id}/assign`,
+                                      { user_id: ev.target.value },
+                                    );
+                                    await refresh();
+                                  }, "Assigned.")
+                                }
+                              >
+                                <option value="">
+                                  {t.owner_role.replaceAll("_", " ")}
+                                </option>
+                                {demoUsers
+                                  .filter((u) =>
+                                    org === "ieee"
+                                      ? u.id.startsWith("ieee")
+                                      : u.id.startsWith("rha"),
+                                  )
+                                  .map((u) => (
+                                    <option key={u.id} value={u.id}>
+                                      {u.label.split(" · ")[0]}
+                                    </option>
+                                  ))}
+                              </select>
+                            </td>
+                            <td>
+                              <span
+                                className={`task-status ${t.status.toLowerCase()}`}
+                              >
+                                {taskStatus(t.status)}
+                              </span>
+                            </td>
+                            <td>
+                              {t.key === "facts" ? (
+                                <span className="success-text">
+                                  {e.confirmed ? "Done" : "—"}
+                                </span>
+                              ) : t.status === "COMPLETED" ? (
+                                <span className="success-text">
+                                  {t.task_type === "internal_review"
+                                    ? "Internal review recorded"
+                                    : t.task_type === "official"
+                                      ? "Approval recorded"
+                                      : t.task_type === "question"
+                                        ? "Answered"
+                                        : "Done"}
+                                </span>
+                              ) : (
+                                <button
+                                  className="text-button"
+                                  disabled={readOnly || busy}
+                                  onClick={() => openTask(t)}
+                                >
+                                  {t.task_type === "question" ? "Ask" : "Open"}
+                                  <ArrowRight size={12} aria-hidden="true" />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
             </>
           ) : tab === "knowledge" ? (
             <section className="memory-layout">
@@ -1851,7 +2213,9 @@ function Workspace() {
                   <small>BY WHEN</small>
                   {requirement.due_date
                     ? `${prettyDate(requirement.due_date, true)} · ${requirement.lead_note ?? ""}`
-                    : "Ask them"}
+                    : requirement.verdict === "ASK"
+                      ? "Ask them"
+                      : "No set date"}
                 </span>
                 {requirement.amount && (
                   <span>
@@ -1911,13 +2275,15 @@ function Workspace() {
               )}
               {requirement.verdict !== "INFO" && (
                 <div className="task-detail-actions">
-                  <button
-                    className="button quiet"
-                    onClick={() => draftQuestion(requirement)}
-                  >
-                    <Send size={14} aria-hidden="true" />
-                    Draft the question
-                  </button>
+                  {requirement.verdict !== "ANSWERED" && (
+                    <button
+                      className="button quiet"
+                      onClick={() => draftQuestion(requirement)}
+                    >
+                      <Send size={14} aria-hidden="true" />
+                      Draft the question
+                    </button>
+                  )}
                   <button
                     className="button primary"
                     disabled={readOnly || busy}
@@ -2169,22 +2535,26 @@ function Workspace() {
             </>
           )}
           {toast && (
-            <div
-              className={`dialog-toast dark-theme ${toast.error ? "error" : ""}`}
-              role={toast.error ? "alert" : "status"}
-            >
-              {toast.error ? (
-                <CircleAlert size={17} aria-hidden="true" />
-              ) : (
-                <Check size={17} aria-hidden="true" />
-              )}
-              <span>{toast.text}</span>
-              <button
-                aria-label="Dismiss notification"
-                onClick={() => setToast(null)}
+            // A zero-height anchor pinned to the bottom, so the notice floats above the
+            // dialog's buttons instead of sliding under them.
+            <div className="dialog-toast-anchor">
+              <div
+                className={`dialog-toast dark-theme ${toast.error ? "error" : ""}`}
+                role={toast.error ? "alert" : "status"}
               >
-                <X size={14} aria-hidden="true" />
-              </button>
+                {toast.error ? (
+                  <CircleAlert size={17} aria-hidden="true" />
+                ) : (
+                  <Check size={17} aria-hidden="true" />
+                )}
+                <span>{toast.text}</span>
+                <button
+                  aria-label="Dismiss notification"
+                  onClick={() => setToast(null)}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
             </div>
           )}
         </Dialog>
@@ -2209,7 +2579,6 @@ function KnowledgeEntry({
         <span className={`level-badge l${g.level}`}>
           {g.level} · {g.level_label}
         </span>
-        {g.fictional && <span className="fiction-badge">Fictional demo</span>}
         {g.applies === false && (
           <span className="recheck-badge">Re-check for this event</span>
         )}

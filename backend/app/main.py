@@ -1,3 +1,4 @@
+import asyncio
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -50,13 +51,14 @@ from app.schemas.responses import (
     TaskResponse,
 )
 from app.seed import DEMO_USERS, SAMPLES, SCENARIO_DATE, initialize
+from app.services import calendar as campus_calendar
 from app.services.assistant import llm
 from app.services.assistant.package import apply_wording, build_package
 from app.services.assistant.parser import local_parse, merge
 from app.services.documents.packet import compile_packet
 from app.services.extraction.parser import extract_pdf
 from app.services.policy.engine import evaluate
-from app.services.requirements.engine import LEVELS, RULES, applicable, joined
+from app.services.requirements.engine import LEVELS, RULES, applicable, evaluate_plan, joined
 from app.services.security.documents import MAX_UPLOAD, inspect_pdf, safe_filename, validate_pdf
 from app.services.workflow.engine import audit, invalidate, recalculate, sync_tasks
 
@@ -69,7 +71,15 @@ async def lifespan(app):
         initialize()
     else:
         Base.metadata.create_all(engine)
+    # Eagle Hub's public calendar: refreshed on start if a day old, then daily at a set time.
+    refresher = (
+        asyncio.create_task(campus_calendar.keep_fresh())
+        if campus_calendar.auto_refresh()
+        else None
+    )
     yield
+    if refresher:
+        refresher.cancel()
 
 
 app = FastAPI(
@@ -212,6 +222,31 @@ def keep_reasons(db, event):
     return reasons
 
 
+def calendar_heads_up(db, event, plan, analysis):
+    """Similar campus events at the same time, from Eagle Hub's public calendar. Only a
+    heads-up: it doesn't touch the verdict. When the date has to move anyway, its suggested
+    date is the first one that meets the deadlines and avoids similar events, so the answer
+    offers one date to move to, not two."""
+    earliest = (
+        date.fromisoformat(analysis["feasibility"]["earliest_feasible_date"])
+        if analysis["feasibility"]["status"] == "NOT_FEASIBLE_AS_PLANNED"
+        and analysis["feasibility"].get("earliest_feasible_date")
+        else None
+    )
+    guidance = visible_guidance(db, event.org_id)
+
+    def date_works(day):
+        check = evaluate_plan(plan.model_copy(update={"event_date": day}), SCENARIO_DATE, guidance)
+        return check["feasibility"]["status"] != "NOT_FEASIBLE_AS_PLANNED" and not any(
+            r["late"] for r in check["requirements"]
+        )
+
+    org = db.get(Organization, event.org_id)
+    return campus_calendar.heads_up(
+        plan, event.name, org.name if org else "", SCENARIO_DATE, date_works, earliest
+    )
+
+
 def event_view(db, event, user):
     analysis = analyze(db, event)
     tasks = list(
@@ -279,6 +314,7 @@ def event_view(db, event, user):
             )
         ],
         "package": build_package(analysis, f.data),
+        "calendar": calendar_heads_up(db, event, plan, analysis),
         "can_delete": not keep_reasons(db, event),
         "packet_completeness": round(completed / max(1, len(tasks)) * 100),
         "scenario_date": str(SCENARIO_DATE),
@@ -1066,6 +1102,30 @@ def record_guidance(
         doc = document_access(db, user, body.evidence_document_id)
         if doc.org_id != event.org_id:
             raise HTTPException(403, "Evidence must belong to this organization.")
+    # The same answer from the same office, saved again, updates the one already kept
+    # instead of adding a second copy to Knowledge.
+    same = db.scalar(
+        select(Guidance).where(
+            Guidance.org_id == event.org_id,
+            Guidance.topic == body.topic,
+            Guidance.level == body.level,
+            Guidance.office == body.office,
+            Guidance.question == body.question,
+            Guidance.answer == body.answer,
+        )
+    )
+    if same:
+        same.scope = body.scope.model_dump(mode="json")
+        same.lead_days = body.lead_days
+        if body.evidence_document_id is not None:
+            same.evidence_document_id = body.evidence_document_id
+        if m.role == "advisor" and body.level in (2, 3) and not same.verified_by:
+            same.verified_by = user["id"]
+            audit(db, event, user, "knowledge_verified", {"guidance_id": same.id})
+        audit(db, event, user, "knowledge_updated", {"guidance_id": same.id})
+        view = event_view(db, event, user)
+        db.commit()
+        return view
     g = Guidance(
         org_id=event.org_id,
         event_id=event.id,

@@ -53,11 +53,21 @@ export function WorkspaceSkeleton() {
   );
 }
 
-const beats = ["Describe", "Fix the date", "Ask once", "Verify", "Hand over"];
+const beats = [
+  "Describe",
+  "Fix the date",
+  "Add the quote",
+  "Track it",
+  "Ask once",
+  "Verify",
+  "Hand over",
+];
 const labels = [
   "Describe the event",
   "Move to the first workable date",
-  "Record the office's answer",
+  "Add the caterer's quote",
+  "Confirm the plan and track it",
+  "Ask Physical Plant once",
   "Advisor verifies",
   "Hand over to next year",
 ];
