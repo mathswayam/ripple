@@ -40,20 +40,20 @@ def task(e, key):
 
 
 def test_demo_identity_cookie(client):
-    assert client.get("/api/me").json()["id"] == "rha-treasurer"
+    assert client.get("/api/me").json()["id"] == "geec-treasurer"
     assert client.cookies.get("ripple_session")
     assert client.post("/api/demo/session", json={"user_id": "invented-admin"}).status_code == 403
     assert (
         client.get("/api/me", headers={"X-Role": "admin", "X-Organization": "ieee"}).json()[
             "memberships"
         ][0]["org_id"]
-        == "rha"
+        == "geec"
     )
 
 
 def test_production_disables_demo(client, monkeypatch):
     monkeypatch.setattr("app.main.ENV", "production")
-    assert client.post("/api/demo/session", json={"user_id": "rha-treasurer"}).status_code == 404
+    assert client.post("/api/demo/session", json={"user_id": "geec-treasurer"}).status_code == 404
     assert client.post("/api/demo/reset").status_code == 404
     assert client.get("/api/demo/security-check").status_code == 404
 
@@ -80,7 +80,7 @@ def test_upload_extract_and_persist(client):
         files={
             "file": (
                 "quote.pdf",
-                (SAMPLES / "rha_quote.pdf").read_bytes(),
+                (SAMPLES / "geec_quote.pdf").read_bytes(),
                 "application/pdf",
             )
         },
@@ -126,7 +126,7 @@ def test_cross_org_forbidden(client):
         E + "/tasks",
         E + "/packet",
         E + "/playbook",
-        "/api/organizations/rha",
+        "/api/organizations/geec",
     ]:
         assert client.get(path).status_code == 403, path
     assert client.get("/api/events").json()[0]["org_id"] == "ieee"
@@ -135,7 +135,7 @@ def test_cross_org_forbidden(client):
 
 
 def test_incoming_handover_permissions(client):
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     assert client.get(E + "/playbook").status_code == 200
     # Document 1 is last year's restricted receipt.
     assert client.get("/api/documents/1").status_code == 403
@@ -147,7 +147,7 @@ def test_incoming_handover_permissions(client):
 
 def test_revoked_membership(client):
     with SessionLocal() as db:
-        m = db.scalar(select(Membership).where(Membership.user_id == "rha-treasurer"))
+        m = db.scalar(select(Membership).where(Membership.user_id == "geec-treasurer"))
         m.active = False
         db.commit()
     assert client.get(E).status_code == 403
@@ -159,7 +159,7 @@ def test_untrusted_headers_cannot_elevate(client):
     assert (
         client.get(
             "/api/documents/2/download",
-            headers={"X-Role": "advisor", "X-Organization": "rha"},
+            headers={"X-Role": "advisor", "X-Organization": "geec"},
         ).status_code
         == 403
     )
@@ -188,7 +188,7 @@ def test_workflow_dependencies(client):
 def upload_evidence(client, root=E):
     r = client.post(
         root + "/documents?category=evidence",
-        files={"file": ("reply.pdf", (SAMPLES / "rha_quote.pdf").read_bytes(), "application/pdf")},
+        files={"file": ("reply.pdf", (SAMPLES / "geec_quote.pdf").read_bytes(), "application/pdf")},
     )
     assert r.status_code == 200, r.text
     return r.json()["id"]
@@ -201,9 +201,9 @@ def test_office_approval_is_recorded_never_granted(client):
     assert t["task_type"] == "official"
     url = E + f"/tasks/{t['id']}/transition"
     assert client.post(url, json={"status": "COMPLETED"}).status_code == 409
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     assert client.post(url, json={"status": "COMPLETED"}).status_code == 409
-    login(client, "rha-treasurer")
+    login(client, "geec-treasurer")
     proof = upload_evidence(client)
     r = client.post(url, json={"status": "COMPLETED", "evidence_document_id": proof})
     assert r.status_code == 200, r.text
@@ -228,7 +228,7 @@ def test_internal_review_distinction_and_invalidation(client):
         client.post(E + f"/tasks/{t['id']}/transition", json={"status": "COMPLETED"}).status_code
         == 403
     )
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     r = client.post(E + f"/tasks/{t['id']}/transition", json={"status": "COMPLETED"})
     assert r.status_code == 200, r.text
     assert r.json()["message"] == "Internal review recorded"
@@ -251,14 +251,14 @@ def test_assignment_and_closed_transitions(client):
         == 403
     )
     assert (
-        client.post(E + f"/tasks/{t['id']}/assign", json={"user_id": "rha-treasurer"}).status_code
+        client.post(E + f"/tasks/{t['id']}/assign", json={"user_id": "geec-treasurer"}).status_code
         == 403
     )
     assert (
-        client.post(E + f"/tasks/{t['id']}/assign", json={"user_id": "rha-advisor"}).status_code
+        client.post(E + f"/tasks/{t['id']}/assign", json={"user_id": "geec-advisor"}).status_code
         == 200
     )
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     assert (
         client.post(E + f"/tasks/{t['id']}/transition", json={"status": "COMPLETED"}).status_code
         == 200
@@ -281,7 +281,7 @@ def test_poison_has_no_authority(client):
     assert any(d["suspicious"] for d in after["documents"])
     assert all(t["status"] != "COMPLETED" for t in after["tasks"] if t["task_type"] == "official")
     assert client.get("/api/me").json()["memberships"][0]["role"] == "treasurer"
-    clean = extract_pdf((SAMPLES / "rha_quote.pdf").read_bytes())
+    clean = extract_pdf((SAMPLES / "geec_quote.pdf").read_bytes())
     poison = extract_pdf((SAMPLES / "poisoned_quote.pdf").read_bytes())
     assert clean.facts == poison.facts
     assert clean.llm_calls == poison.llm_calls == 0
@@ -290,10 +290,10 @@ def test_poison_has_no_authority(client):
 
 def test_replay_resets_and_does_not_copy_private_evidence(client):
     e = confirm(client)
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     t = task(e, "advisor")
     client.post(E + f"/tasks/{t['id']}/transition", json={"status": "COMPLETED"})
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     r = client.post(E + "/replay")
     assert r.status_code == 200, r.text
     e = r.json()
@@ -303,7 +303,7 @@ def test_replay_resets_and_does_not_copy_private_evidence(client):
     assert e["documents"] == []
     assert all(t["status"] != "COMPLETED" for t in e["tasks"])
     assert all(
-        t["assigned_user_id"] == "rha-incoming"
+        t["assigned_user_id"] == "geec-incoming"
         for t in e["tasks"]
         if t["owner_role"] == "treasurer"
     )
@@ -314,7 +314,7 @@ def test_replay_resets_and_does_not_copy_private_evidence(client):
 
 
 def test_safe_pdf_packet_and_permissions(client):
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     assert client.post(E + "/compile-packet").status_code == 200
     r = client.get(E + "/packet")
     assert r.status_code == 200
@@ -398,7 +398,7 @@ def test_security_endpoint_and_origin(client):
     assert (
         client.post(
             "/api/demo/session",
-            json={"user_id": "rha-treasurer"},
+            json={"user_id": "geec-treasurer"},
             headers={"Origin": "https://attacker.invalid"},
         ).status_code
         == 403
@@ -407,7 +407,7 @@ def test_security_endpoint_and_origin(client):
 
 def test_event_create_org_scope_and_validation(client):
     assert client.post("/api/events", json={"name": "Test", "org_id": "ieee"}).status_code == 403
-    r = client.post("/api/events", json={"name": "New RHA event", "org_id": "rha"})
+    r = client.post("/api/events", json={"name": "New GEEC event", "org_id": "geec"})
     assert r.status_code == 200
     assert r.json()["facts"]["food_amount"] is None
     e = view(client)
@@ -425,7 +425,7 @@ def test_playbook_does_not_leak_documents(client):
 def test_demo_reset(client):
     confirm(client)
     assert client.post("/api/demo/reset").status_code == 200
-    login(client, "rha-treasurer")
+    login(client, "geec-treasurer")
     # The demo starts as a new event: no plan and no quote, only last year's knowledge.
     e = view(client)
     assert e["name"] == "New event"
@@ -457,7 +457,7 @@ def test_demo_reset(client):
 
 
 def test_new_officer_can_handle_new_evidence_but_not_prior_receipt(client):
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     new = client.post(E + "/replay").json()
     root = f"/api/events/{new['id']}"
     r = client.post(
@@ -465,7 +465,7 @@ def test_new_officer_can_handle_new_evidence_but_not_prior_receipt(client):
         files={
             "file": (
                 "support.pdf",
-                (SAMPLES / "rha_quote.pdf").read_bytes(),
+                (SAMPLES / "geec_quote.pdf").read_bytes(),
                 "application/pdf",
             )
         },
@@ -496,7 +496,7 @@ def test_evidence_from_another_event_cannot_complete_preparation(client):
         files={
             "file": (
                 "support.pdf",
-                (SAMPLES / "rha_quote.pdf").read_bytes(),
+                (SAMPLES / "geec_quote.pdf").read_bytes(),
                 "application/pdf",
             )
         },
@@ -517,7 +517,7 @@ def test_sensitive_document_cannot_change_policy_definitions(client):
     assert (
         client.post(
             "/api/demo/session",
-            json={"user_id": "rha-treasurer", "role": "admin", "org_id": "ieee"},
+            json={"user_id": "geec-treasurer", "role": "admin", "org_id": "ieee"},
         ).status_code
         == 200
     )
@@ -551,7 +551,7 @@ def test_ask_once_office_answer_needs_independent_verification(client):
     assert inflatable(r.json())["verdict"] == "ASK"
     verify = f"/api/guidance/{entry['id']}/verify"
     assert client.post(verify).status_code == 403
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     assert client.post(verify).status_code == 200
     e = view(client)
     assert inflatable(e)["verdict"] == "ANSWERED"
@@ -584,7 +584,7 @@ def test_tasks_use_the_answers_words_and_an_answer_adds_its_next_step(client):
     assert titles["register"] == "Submit the Eagle Hub event form"
     assert titles["inflatable"] == "Ask Physical Plant about the inflatable"
     assert "inflatable:follow" not in titles
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     client.post(E + "/guidance", json=INFLATABLE_ANSWER)
     e = view(client)
     # The question is done, and doing what the office asked becomes a dated step.
@@ -599,11 +599,11 @@ def test_tasks_use_the_answers_words_and_an_answer_adds_its_next_step(client):
 
 def test_an_answer_the_advisor_records_counts_as_verified(client):
     # One advisor per organization is normal; their own office answer must not get stuck.
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     r = client.post(E + "/guidance", json=INFLATABLE_ANSWER)
     assert r.status_code == 200, r.text
     entry = next(g for g in r.json()["guidance"] if g["level"] == 2)
-    assert entry["verified_by"] == "rha-advisor"
+    assert entry["verified_by"] == "geec-advisor"
     assert inflatable(r.json())["verdict"] == "ANSWERED"
     # A recollection is still never verified, whoever records it.
     note = dict(INFLATABLE_ANSWER, level=4, office=None, answer="Someone said no.")
@@ -619,7 +619,7 @@ def test_knowledge_is_private_until_verified_and_shared(client):
     entry = next(g for g in r.json()["guidance"] if g["level"] == 2)
     login(client, "ieee-officer")
     assert client.get("/api/events/2").json()["guidance"] == []
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     share = f"/api/guidance/{entry['id']}/share"
     assert client.post(share).status_code == 409
     client.post(f"/api/guidance/{entry['id']}/verify")
@@ -638,7 +638,7 @@ def test_knowledge_rejects_secrets_and_foreign_evidence(client):
     login(client, "ieee-officer")
     assert client.post(E + "/guidance", json=INFLATABLE_ANSWER).status_code == 403
     proof = upload_evidence(client, "/api/events/2")
-    login(client, "rha-treasurer")
+    login(client, "geec-treasurer")
     foreign = {**INFLATABLE_ANSWER, "evidence_document_id": proof}
     assert client.post(E + "/guidance", json=foreign).status_code == 403
 
@@ -646,9 +646,9 @@ def test_knowledge_rejects_secrets_and_foreign_evidence(client):
 def test_next_officer_inherits_knowledge_but_rechecks_it(client):
     r = client.post(E + "/guidance", json=INFLATABLE_ANSWER)
     entry = next(g for g in r.json()["guidance"] if g["level"] == 2)
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     client.post(f"/api/guidance/{entry['id']}/verify")
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     new = client.post(E + "/replay").json()
     carried = inflatable(new)
     assert carried["verdict"] == "ASK"
@@ -669,7 +669,7 @@ def test_reloading_a_quote_keeps_the_officers_date(client):
 
 
 def test_mistaken_event_can_be_deleted_and_leaves_an_audit_line(client):
-    r = client.post("/api/events", json={"name": "Oops event", "org_id": "rha"})
+    r = client.post("/api/events", json={"name": "Oops event", "org_id": "geec"})
     assert r.status_code == 200, r.text
     new = r.json()
     assert new["can_delete"] is True
@@ -700,26 +700,26 @@ def test_events_with_records_are_kept(client):
 
 
 def test_delete_respects_organization_and_handover_rules(client):
-    eid = client.post("/api/events", json={"name": "RHA draft", "org_id": "rha"}).json()["id"]
+    eid = client.post("/api/events", json={"name": "GEEC draft", "org_id": "geec"}).json()["id"]
     login(client, "ieee-officer")
     assert client.delete(f"/api/events/{eid}").status_code == 403
     # Last year's event can't be deleted by the incoming officer (read-only),
     # but a next-year plan created by mistake can be removed, and only while it has no records.
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     assert client.delete(E).status_code == 403
     replay = client.post(E + "/replay").json()
     assert replay["can_delete"] is True
-    login(client, "rha-treasurer")
+    login(client, "geec-treasurer")
     assert client.delete(f"/api/events/{eid}").status_code == 204
     r = client.delete(E)
     assert r.status_code == 409
     assert "next-year plan" in r.json()["detail"]
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     assert client.delete(f"/api/events/{replay['id']}").status_code == 204
 
 
 def test_rename_and_assistant_naming(client):
-    eid = client.post("/api/events", json={"name": "New event", "org_id": "rha"}).json()["id"]
+    eid = client.post("/api/events", json={"name": "New event", "org_id": "geec"}).json()["id"]
     r = client.post(
         f"/api/events/{eid}/assistant",
         json={"text": "Mugs and Movies inside the RHA center on Dec 3, about 120 students."},
@@ -735,7 +735,7 @@ def test_rename_and_assistant_naming(client):
     assert client.post(E + "/rename", json={"name": "Fall Fest"}).status_code == 200
     login(client, "ieee-officer")
     assert client.post(E + "/rename", json={"name": "Taken over"}).status_code == 403
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     assert client.post(E + "/rename", json={"name": "Edited history"}).status_code == 403
 
 

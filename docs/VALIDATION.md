@@ -5,11 +5,11 @@ The redesigned application was checked locally on macOS with Python 3.13, Node 2
 | Check | Observed result |
 |---|---|
 | `python -m ruff check app` | Passed |
-| `pytest app/tests -q` | **112 passed** |
+| `pytest app/tests -q` | **114 passed** |
 | `npm run typecheck` | Passed in strict mode |
 | `npm run lint` | Passed |
 | `npm run build` | Type check + Vite production build passed (~1.5 s) |
-| `npm run test:e2e` against `scripts/pitch.sh` | **13 passed** |
+| `npm run test:e2e` against `scripts/pitch.sh` | **14 passed** |
 | Axe checks within the browser suite | No violations in the audited WCAG 2 A/AA and 2.1 AA tagged checks |
 | `npm audit --omit=dev --audit-level=moderate` | Zero reported runtime advisories at verification time |
 | `bash -n scripts/pitch.sh` and `bash -n scripts/dev.sh` | Passed |
@@ -37,7 +37,7 @@ The seven Playwright tests exercise:
 
 A separate browser test checks the campus-calendar heads-up: on a date that's too soon, it shows next to "Not possible on this date" and the answer offers a single "Move to Dec 7"; on a workable date it keeps the verdict and "Use Dec 11" moves the date. It passes the accessibility checks. It supplies the heads-up itself, because the live calendar changes daily; backend tests cover reading the feed, choosing similar events, the suggested date and the refresh.
 
-The complete browser run finished with **13 passed in about 55 seconds** on this machine. The main browser test (plan, ask, verify, roles, packet, handover) also passed 10 times in a row after a race was fixed: "Plan next year's event" now switches the event and the tab together. This is an observation of the test run, not a performance guarantee. The seven-step test separately enforces completion within 60 seconds. All UI evaluator timing comes from the actual backend request.
+The complete browser run finished with **14 passed in about 30 seconds** on this machine. The main browser test (plan, ask, verify, roles, packet, handover) also passed 10 times in a row after a race was fixed: "Plan next year's event" now switches the event and the tab together. This is an observation of the test run, not a performance guarantee. The seven-step test separately enforces completion within 60 seconds. All UI evaluator timing comes from the actual backend request.
 
 ## Practical limits
 

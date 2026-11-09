@@ -19,9 +19,9 @@ const tabs = ["Assistant", "Details", "Knowledge", "History"];
 
 async function fresh(context) {
   const page = await context.newPage();
-  await page.request.post(`${base}/api/demo/session`, { data: { user_id: "rha-treasurer" } });
+  await page.request.post(`${base}/api/demo/session`, { data: { user_id: "geec-treasurer" } });
   await page.request.post(`${base}/api/demo/reset`);
-  await page.request.post(`${base}/api/demo/session`, { data: { user_id: "rha-treasurer" } });
+  await page.request.post(`${base}/api/demo/session`, { data: { user_id: "geec-treasurer" } });
   await page.goto(base);
   await page.getByTestId("feasibility-status").waitFor();
   return page;

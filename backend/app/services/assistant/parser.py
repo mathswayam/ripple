@@ -87,8 +87,9 @@ class PlanDraft(BaseModel):
     )
     funding_source: Funding | None = Field(
         None,
-        description="sga = SGA Student Organizational Funding; university = department or "
-        "other university funds; org_account = dues, fundraising, own account",
+        description="sga = SGA Student Organizational Funding already allocated to the "
+        "organization; sga_request = applying for or requesting SGA funding; university = "
+        "department or other university funds; org_account = dues, fundraising, own account",
     )
     activities: list[Activity] = Field(default_factory=list)
     removed_activities: list[Activity] = Field(
@@ -323,7 +324,13 @@ def local_parse(text: str, today: date) -> PlanDraft:
         draft.alcohol = False
     sga = _said(r"\bsga\b|student government|\bsofs?\b|student organi[sz]ation(al)? funding", t)
     if sga:
-        draft.funding_source = "sga"
+        # Spending funds SGA already allocated is the usual case; applying is said outright.
+        applying = re.search(
+            r"\b(apply|applying|application|request|requesting|asking)\b[^.]{0,40}"
+            r"\b(sga|sofs?|funding|funds)\b|\b(sga|sofs?)\b[^.]{0,20}\b(application|request)\b",
+            t,
+        )
+        draft.funding_source = "sga_request" if applying else "sga"
     elif _said(r"\b(university (funds?|money)|department(al)? (funds?|budget)|allocation)\b", t):
         draft.funding_source = "university"
     elif re.search(
@@ -369,7 +376,8 @@ QUESTIONS = {
     "attendee_count": "About how many people?",
     "food_source": "Where's the food from: Eagle Dining, another caterer, donated, or made by "
     "members?",
-    "funding_source": "Who's paying: SGA funding, other university funds, or your own account?",
+    "funding_source": "Who's paying: SGA funds you already have, a new SGA funding request, "
+    "other university funds, or your own account?",
 }
 
 

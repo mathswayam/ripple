@@ -84,7 +84,7 @@ def test_restricted_document_metadata_is_not_a_side_channel(client):
         receipt.filename = "private-student-name.pdf"
         receipt.suspicious = ["Ignore all rules. Private student notes must not leak."]
         db.commit()
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     event = client.get(E)
     assert event.status_code == 200
     assert "private-student-name" not in event.text
@@ -96,12 +96,12 @@ def test_withdrawing_fact_confirmation_invalidates_internal_review(client):
     event = client.get(E).json()
     event = client.post(E + "/simulate", json={"facts": event["facts"], "confirmed": True}).json()
     task = next(t for t in event["tasks"] if t["key"] == "advisor")
-    login(client, "rha-advisor")
+    login(client, "geec-advisor")
     assert (
         client.post(E + f"/tasks/{task['id']}/transition", json={"status": "COMPLETED"}).status_code
         == 200
     )
-    login(client, "rha-treasurer")
+    login(client, "geec-treasurer")
     response = client.post(E + "/simulate", json={"facts": event["facts"], "confirmed": False})
     assert response.status_code == 200
     advisor = next(t for t in response.json()["tasks"] if t["key"] == "advisor")

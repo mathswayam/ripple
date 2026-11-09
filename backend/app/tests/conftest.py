@@ -27,14 +27,14 @@ def describe_hero_event():
         doc = Document(
             event_id=event.id,
             org_id=event.org_id,
-            filename="rha_quote.pdf",
-            path=str(SAMPLES / "rha_quote.pdf"),
+            filename="geec_quote.pdf",
+            path=str(SAMPLES / "geec_quote.pdf"),
             category="quote",
             zone=2,
         )
         db.add(doc)
         db.flush()
-        parsed = extract_pdf((SAMPLES / "rha_quote.pdf").read_bytes(), doc.id)
+        parsed = extract_pdf((SAMPLES / "geec_quote.pdf").read_bytes(), doc.id)
         facts = db.get(EventFacts, event.id)
         facts.data = QuoteFacts.model_validate(
             {
@@ -55,7 +55,7 @@ def client():
     initialize()
     describe_hero_event()
     with TestClient(app) as c:
-        c.post("/api/demo/session", json={"user_id": "rha-treasurer"})
+        c.post("/api/demo/session", json={"user_id": "geec-treasurer"})
         yield c
 
 

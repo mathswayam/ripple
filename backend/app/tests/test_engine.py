@@ -46,7 +46,7 @@ def answer(**kwargs):
         "topic": "inflatable",
         "level": 2,
         "office": "Event Services",
-        "verified_by": "rha-advisor",
+        "verified_by": "geec-advisor",
         "lead_days": 14,
         "scope": {"venue": "outdoor_space"},
         "valid_until": "2027-07-01",
@@ -347,7 +347,7 @@ def test_bake_sales_wrap_items_and_stay_away_from_dining():
 def test_sga_funding_adds_its_steps_before_and_after_the_event():
     plan = facts(funding_source="sga", event_date="2026-12-08", activities=["inflatable"])
     keys = {r["id"] for r in evaluate_plan(plan, TODAY)["requirements"]}
-    assert {"sga_funding", "sga_reimburse", "sga_closeout"} <= keys
+    assert {"sga_spending", "sga_reimburse", "sga_closeout"} <= keys
     closeout = requirement(plan, "sga_closeout")
     assert (closeout["due_date"], closeout["lead_basis"]) == ("2026-12-22", "after_event")
     assert closeout["evidence"].startswith("The email")
@@ -357,6 +357,49 @@ def test_sga_funding_adds_its_steps_before_and_after_the_event():
     past = evaluate_plan(facts(funding_source="sga", event_date="2026-10-01"), TODAY)
     assert "sga_closeout" not in past["feasibility"]["late"]
     assert not has(facts(), "sga_funding")
+
+
+def test_allocated_sga_funds_are_spent_under_sgas_rules_without_a_new_application():
+    plan = facts(
+        funding_source="sga",
+        event_date="2026-12-08",
+        activities=["food", "giveaway_apparel", "inflatable"],
+        vendor={"name": "Pine & Plate"},
+    )
+    keys = {r["id"] for r in evaluate_plan(plan, TODAY)["requirements"]}
+    assert "sga_funding" not in keys
+    spending = requirement(plan, "sga_spending")
+    assert spending["task_type"] == "preparation"
+    assert spending["source_ids"] == ["sof-eligibility", "sof-reimburse", "sof-closeout"]
+    assert "no new application" in spending["summary"]
+    assert "registered and in good standing" in spending["summary"]
+    # It names the parts of this plan that university money can't pay for.
+    assert "food and catering" in spending["summary"]
+    assert "event shirts" in spending["summary"]
+    assert "nothing can be bought after the event date" in spending["action"]
+    # Spending allocated funds keeps every SGA restriction and the documentation steps.
+    assert requirement(plan, "food")["verdict"] == "NOT_WITH_FUNDS"
+    assert "sof-fror" in requirement(plan, "food")["source_ids"]
+    assert {"sga_reimburse", "sga_closeout", "advertising"} <= keys
+    assert "sof-ads" in requirement(plan, "advertising")["source_ids"]
+    passage = CITATIONS["sof-eligibility"][3]
+    assert "registered and in good standing" in passage and "advisor" in passage
+
+
+def test_applying_for_sga_funding_keeps_the_application_requirements():
+    plan = facts(funding_source="sga_request", event_date="2026-12-08", activities=["inflatable"])
+    keys = {r["id"] for r in evaluate_plan(plan, TODAY)["requirements"]}
+    assert {"sga_funding", "sga_reimburse", "sga_closeout"} <= keys
+    assert "sga_spending" not in keys
+    application = requirement(plan, "sga_funding")
+    assert application["title"] == "SGA funding approval"
+    assert application["source_ids"] == ["sof-apply", "lsi-sof"]
+    assert application["task_type"] == "official"
+    assert "mandatory info meeting" in application["summary"]
+    # Requested SGA money is university money too.
+    assert requirement(facts(funding_source="sga_request", activities=["gift_cards"]), "gift")[
+        "verdict"
+    ] == "NOT_WITH_FUNDS"
 
 
 def test_off_campus_events_still_need_the_eagle_hub_form():

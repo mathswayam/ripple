@@ -3,11 +3,11 @@ import AxeBuilder from "@axe-core/playwright";
 
 async function golden(page: Page) {
   await page.request.post("/api/demo/session", {
-    data: { user_id: "rha-treasurer" },
+    data: { user_id: "geec-treasurer" },
   });
   await page.request.post("/api/demo/reset");
   await page.request.post("/api/demo/session", {
-    data: { user_id: "rha-treasurer" },
+    data: { user_id: "geec-treasurer" },
   });
   await page.goto("/");
   // The demo opens on a new event with only the question showing.
@@ -125,7 +125,7 @@ test("seven-step demo uses real APIs, no internet, no navigation, and restarts",
   expect(box!.y + box!.height).toBeLessThanOrEqual(buttons!.y + 1);
   await page.getByLabel("Close dialog").click();
   await step("Advisor verifies").click();
-  await expect(page.getByLabel("Demo perspective")).toHaveValue("rha-advisor");
+  await expect(page.getByLabel("Demo perspective")).toHaveValue("geec-advisor");
   await expect(dialog).toContainText("verified by Dr. Jordan Ellis");
   await page.getByLabel("Close dialog").click();
   // The question is done and following the answer is the next dated task.
@@ -135,7 +135,7 @@ test("seven-step demo uses real APIs, no internet, no navigation, and restarts",
   ).toContainText("To do");
   // Hand over: next year's treasurer sees what the org knows, on last year's read-only event.
   await step("Hand over to next year").click();
-  await expect(page.getByLabel("Demo perspective")).toHaveValue("rha-incoming");
+  await expect(page.getByLabel("Demo perspective")).toHaveValue("geec-incoming");
   await expect(
     page.getByRole("tab", { name: "Knowledge", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
@@ -156,7 +156,7 @@ test("seven-step demo uses real APIs, no internet, no navigation, and restarts",
   });
   await page.getByRole("button", { name: "Restart", exact: true }).click();
   await expect(page.getByLabel("Demo perspective")).toHaveValue(
-    "rha-treasurer",
+    "geec-treasurer",
   );
   await expect(page.locator(".handover-strip")).toHaveCount(0);
   // Back to the blank new event, ready to describe again.
@@ -468,8 +468,8 @@ test("a banned activity asks for a change, and taking it out clears it", async (
 
 test("an answer the advisor records counts as verified", async ({ page }) => {
   await planned(page);
-  await page.getByLabel("Demo perspective").selectOption("rha-advisor");
-  await expect(page.getByLabel("Demo perspective")).toHaveValue("rha-advisor");
+  await page.getByLabel("Demo perspective").selectOption("geec-advisor");
+  await expect(page.getByLabel("Demo perspective")).toHaveValue("geec-advisor");
   await page
     .locator(".pack-item")
     .filter({ hasText: "Ask Physical Plant about the inflatable" })

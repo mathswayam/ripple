@@ -26,7 +26,8 @@ export type Facts = {
   alcohol: boolean | null;
   food_source: FoodSource | null;
   activities: Activity[];
-  funding_source: "university" | "sga" | "org_account" | "unknown";
+  funding_source:
+    "university" | "sga" | "sga_request" | "org_account" | "unknown";
 };
 export type Venue =
   | "union_complex"

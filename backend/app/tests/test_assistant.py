@@ -81,6 +81,11 @@ def test_local_parser_reads_what_changes_the_rules():
         "org_account"
     )
     assert local_parse("SOF funding", TODAY).funding_source == "sga"
+    # Funds SGA already allocated vs. applying for new SGA funding.
+    assert local_parse("Paid with SGA funds", TODAY).funding_source == "sga"
+    assert local_parse("Our SGA allocation covers it", TODAY).funding_source == "sga"
+    assert local_parse("We're applying for SGA funding", TODAY).funding_source == "sga_request"
+    assert local_parse("Requesting funding from SGA", TODAY).funding_source == "sga_request"
 
 
 def test_moving_off_campus_clears_the_campus_venue():
@@ -148,7 +153,7 @@ def test_assistant_works_offline_and_answers_with_a_package(client, monkeypatch)
 
 
 def test_vague_description_asks_follow_up_questions(client):
-    r = client.post("/api/events", json={"name": "New event", "org_id": "rha"})
+    r = client.post("/api/events", json={"name": "New event", "org_id": "geec"})
     new = r.json()["id"]
     body = client.post(f"/api/events/{new}/assistant", json={"text": "pizza night"}).json()
     asked = [q["field"] for q in body["package"]["missing"]]
@@ -213,7 +218,7 @@ def test_assistant_respects_secrets_and_permissions(client):
     )
     login(client, "ieee-officer")
     assert client.post(E + "/assistant", json={"text": CARNIVAL}).status_code == 403
-    login(client, "rha-incoming")
+    login(client, "geec-incoming")
     assert client.post(E + "/assistant", json={"text": CARNIVAL}).status_code == 403
 
 

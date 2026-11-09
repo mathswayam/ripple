@@ -60,7 +60,7 @@ EVENTS = [
     event("Queens Cozy Christmas", "Queens Uplifted", cal.SOCIAL, "2026-12-02T17:30"),
     event("Bible Study", "Cru", cal.SOCIAL, "2026-12-02T18:00", recurring=True),
     event("General Body Meeting", "SAPA", cal.MEETINGS, "2026-12-02T18:00"),
-    event("RHA Movie Night", "Residence Hall Association", cal.SOCIAL, "2026-12-02T18:00"),
+    event("GEEC Movie Night", "Golden Eagle Events Club", cal.SOCIAL, "2026-12-02T18:00"),
     event("Pickup Basketball", "Campus Recreation", cal.SPORTS, "2026-12-02T18:30"),
     event("Morning Social", "Some Club", cal.SOCIAL, "2026-12-02T08:00"),
     event("Diwali Night", "Indian Student Association", cal.CULTURE, "2026-12-04T19:00"),
@@ -102,7 +102,7 @@ def test_the_feed_is_trimmed_to_what_the_heads_up_needs():
 
 def test_similar_events_only_count_one_off_events_like_this_one():
     found = cal.similar_events(
-        date(2026, 12, 2), "18:00", "Fall Fest Carnival", "Residence Hall Association", EVENTS
+        date(2026, 12, 2), "18:00", "Fall Fest Carnival", "Golden Eagle Events Club", EVENTS
     )
     # Campus-wide first, co-hosts on one line. Not: a weekly study, a meeting, our own event,
     # a basketball game, or a morning event.
@@ -119,7 +119,7 @@ def test_similar_events_only_count_one_off_events_like_this_one():
     assert "Morning Social" in [
         c["title"]
         for c in cal.similar_events(
-            date(2026, 12, 2), None, "Fall Fest Carnival", "Residence Hall Association", EVENTS
+            date(2026, 12, 2), None, "Fall Fest Carnival", "Golden Eagle Events Club", EVENTS
         )
     ]
     assert cal.plan_kinds("Indian Cultural Night") == {cal.CULTURE, cal.SOCIAL}
@@ -128,7 +128,7 @@ def test_similar_events_only_count_one_off_events_like_this_one():
 def test_heads_up_suggests_the_nearest_date_that_avoids_the_clash(campus_copy):
     plan = QuoteFacts(event_date=date(2026, 12, 2), start_time="18:00")
     tip = cal.heads_up(
-        plan, "Fall Fest Carnival", "Residence Hall Association", date(2026, 11, 3), lambda d: True
+        plan, "Fall Fest Carnival", "Golden Eagle Events Club", date(2026, 11, 3), lambda d: True
     )
     assert tip["when"] == "the same evening"
     assert tip["clashes"][0]["title"] == "Lighting the Way for the Holidays"

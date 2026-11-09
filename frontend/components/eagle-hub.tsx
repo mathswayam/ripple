@@ -118,7 +118,7 @@ function rows(e: EventView): Row[] {
           ? "Everyone"
           : "Eagle Hub users only",
       note:
-        f.funding_source === "sga"
+        f.funding_source === "sga" || f.funding_source === "sga_request"
           ? "SGA-funded events must be open to all students."
           : null,
     },

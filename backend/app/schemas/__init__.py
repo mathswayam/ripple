@@ -27,7 +27,9 @@ Venue = Literal[
     "campus_building",
 ]
 FoodSource = Literal["eagle_dining", "caterer", "donated", "homemade"]
-Funding = Literal["university", "sga", "org_account"]
+# sga: Student Organizational Funding SGA already allocated to the organization.
+# sga_request: the organization is applying for SGA funding.
+Funding = Literal["university", "sga", "sga_request", "org_account"]
 
 
 class Vendor(BaseModel):
@@ -90,7 +92,7 @@ class QuoteFacts(Event):
     alcohol: bool | None = None
     food_source: FoodSource | None = None
     activities: list[Activity] = Field(default_factory=list, max_length=16)
-    funding_source: Literal["university", "sga", "org_account", "unknown"] = "unknown"
+    funding_source: Literal["university", "sga", "sga_request", "org_account", "unknown"] = "unknown"
     _screen_place = field_validator("venue_name")(ensure_safe_text)
 
     @field_validator("activities")

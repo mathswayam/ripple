@@ -745,7 +745,7 @@ async def demo_quote(
     event_id: int, poisoned: bool = False, user=Depends(identity), db=Depends(get_db)
 ):
     dev_only()
-    name = "poisoned_quote.pdf" if poisoned else "rha_quote.pdf"
+    name = "poisoned_quote.pdf" if poisoned else "geec_quote.pdf"
     file = UploadFile(
         filename=name,
         file=BytesIO((SAMPLES / name).read_bytes()),
@@ -1197,7 +1197,7 @@ def share_guidance(guidance_id: int, user=Depends(identity), db=Depends(get_db))
 @app.get("/api/demo/security-check")
 def security_check(user=Depends(identity), db=Depends(get_db)):
     dev_only()
-    doc = db.scalar(select(Document).where(Document.org_id == "rha", Document.zone == 3))
+    doc = db.scalar(select(Document).where(Document.org_id == "geec", Document.zone == 3))
     if not doc:
         raise HTTPException(404, "Seeded security fixture unavailable.")
     try:
@@ -1209,7 +1209,7 @@ def security_check(user=Depends(identity), db=Depends(get_db)):
         detail = exc.detail
     return {
         "identity": user["id"],
-        "resource": "RHA synthetic prior-year restricted receipt",
+        "resource": "GEEC synthetic prior-year restricted receipt",
         "document_id": doc.id,
         "actual_authorization_result": code,
         "detail": detail,
@@ -1220,8 +1220,8 @@ def security_check(user=Depends(identity), db=Depends(get_db)):
 @app.post("/api/demo/reset")
 def reset(user=Depends(identity), db=Depends(get_db)):
     dev_only()
-    if user["id"] != "rha-treasurer":
-        raise HTTPException(403, "Reset requires the seeded RHA treasurer identity.")
+    if user["id"] != "geec-treasurer":
+        raise HTTPException(403, "Reset requires the seeded GEEC treasurer identity.")
     # Preserve identities/sessions and policy records. Remove demo event state in FK order.
     for model in (TaskEvidence, AuditEvent, WorkflowTask, Guidance, Document, EventFacts):
         db.execute(delete(model))

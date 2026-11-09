@@ -8,7 +8,7 @@ This is a development prototype with synthetic identities and records. It requir
 | 2 | Organization events, quotes, templates, tasks | Active membership in the owning organization |
 | 3 | Restricted evidence and historical receipt | Current treasurer/advisor of that organization; incoming treasurer for their new 2027 planning instance only |
 
-An incoming RHA treasurer may read the RHA historical playbook and edit their new replay. They receive 403 for the prior-year restricted receipt. IEEE receives 403 for RHA events and documents. Downloads, metadata reads, evidence assignment, packet contents, fact edits, and task transitions use backend checks. User-controlled role/organization headers have no authority.
+An incoming GEEC treasurer may read the GEEC historical playbook and edit their new replay. They receive 403 for the prior-year restricted receipt. IEEE receives 403 for GEEC events and documents. Downloads, metadata reads, evidence assignment, packet contents, fact edits, and task transitions use backend checks. User-controlled role/organization headers have no authority.
 
 The development identity endpoint only accepts four explicitly seeded identifiers. Sessions use 256-bit opaque random tokens, SHA-256 token hashes in SQLite, HttpOnly cookies, SameSite=Strict, and an eight-hour expiry. Membership is reread on every request, so revocation takes effect without waiting for cookie expiry. Cookies use Secure outside development. Request origins are checked on mutations, and cross-origin browser access is restricted to configured frontend origins. This is not production authentication or a substitute for university SSO.
 
@@ -33,7 +33,7 @@ After review, explicitly apply deletion with:
 
 The maintenance command deletes expired files only inside the configured private upload directory, removes document/evidence references, and records an audit event. It never deletes fixture PDFs. Schedule it through an institution-approved operations process if deployed. It is not a background job in this demo.
 
-Reset Demo is development-only and requires the synthetic RHA treasurer. It restores the synthetic database and invalidates existing sessions. It is intentionally unsuitable for a multi-user production system. Existing unreferenced private uploads are not automatically purged by reset.
+Reset Demo is development-only and requires the synthetic GEEC treasurer. It restores the synthetic database and invalidates existing sessions. It is intentionally unsuitable for a multi-user production system. Existing unreferenced private uploads are not automatically purged by reset.
 
 No production identity integration, FERPA certification, end-to-end encryption, independent security audit, or institutional compliance guarantee is asserted.
 

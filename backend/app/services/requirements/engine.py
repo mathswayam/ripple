@@ -299,6 +299,16 @@ CITATIONS = {
         "Open. October 1: Funding Applications Close. … Attendance at mandatory informational "
         "meetings is required in order to receive any Student Organizational Funding.",
     ),
+    "sof-eligibility": (
+        "Student Organizational Funding (SGA)",
+        SGA_VERSION,
+        SGA_SOF,
+        "SOF provides supplemental funds to student organizations that assist in programming "
+        "and initiatives. … Funding is available to all student organizations registered and in "
+        "good standing with the Office of Leadership and Student Involvement that meet the "
+        "requirements for SOF. … Maintain regular communication with your advisor throughout "
+        "the funding process to ensure all procedures are followed correctly.",
+    ),
     "sof-reimburse": (
         "Student Organizational Funding (SGA)",
         SGA_VERSION,
@@ -484,6 +494,7 @@ RULES = {
     "bake_sale": ("Bake sale rules", ["activities", "venue_name"]),
     "advertising": ("Advertising your event", ["funding_source", "activities"]),
     "sga_funding": ("SGA funding approval", ["funding_source"]),
+    "sga_spending": ("Spending your SGA funds", ["funding_source", "activities"]),
     "sga_reimburse": (
         "Paying outside vendors with SGA funds",
         ["funding_source", "activities", "location"],
@@ -513,6 +524,7 @@ SHORT = {
     "bake_sale": "Wrap every bake sale item",
     "advertising": "Advertise only after Eagle Hub approves",
     "sga_funding": "Confirm SGA approved this funding",
+    "sga_spending": "Check each purchase against SGA's rules",
     "sga_reimburse": "Have your advisor pay outside vendors",
     "sga_closeout": "Send SGA receipts and a report",
 }
@@ -618,8 +630,11 @@ def applicable(g: dict, f: QuoteFacts) -> bool:
 def evaluate_plan(f: QuoteFacts, today: date, guidance: list[dict] | None = None):
     start = perf_counter_ns()
     acts = activities(f)
-    university = f.funding_source in ("university", "sga", "unknown")
-    sga = f.funding_source == "sga"
+    university = f.funding_source in ("university", "sga", "sga_request", "unknown")
+    # SGA money either way: funds already allocated ("sga") or a new application
+    # ("sga_request"). Only an application needs SGA's application steps.
+    sga = f.funding_source in ("sga", "sga_request")
+    sga_request = f.funding_source == "sga_request"
     own = f.funding_source == "org_account"
     on_campus = f.location != "off_campus"
     vendor = f.vendor.name or "the vendor"
@@ -1292,7 +1307,9 @@ def evaluate_plan(f: QuoteFacts, today: date, guidance: list[dict] | None = None
         )
 
     # SGA's Student Organizational Funding has its own steps before and after the event.
-    if sga:
+    # Applying for it means SGA's application process; funds SGA already allocated are
+    # spent under SGA's rules instead, with no new application.
+    if sga_request:
         add(
             "sga_funding",
             "ACTION",
@@ -1305,6 +1322,24 @@ def evaluate_plan(f: QuoteFacts, today: date, guidance: list[dict] | None = None
             ["sof-apply", "lsi-sof"],
             task_type="official",
         )
+    elif sga:
+        blocked = [r["title"].lower() for r in out if r["verdict"] == "NOT_WITH_FUNDS"]
+        add(
+            "sga_spending",
+            "ACTION",
+            "These are Student Organizational Funds SGA already allocated to you, so there's no "
+            "new application. SOF is for organizations registered and in good standing with "
+            "LSI, and it's university money"
+            + (f": as planned, it can't pay for {joined(blocked)}." if blocked else "."),
+            "Go over each purchase with your advisor before anyone buys: university resources "
+            "(like Eagle Dining) are paid up front from your funds, anything else is paid by "
+            "your advisor and reimbursed, and nothing can be bought after the event date.",
+            "Your treasurer and advisor",
+            ["sof-eligibility", "sof-reimburse", "sof-closeout"],
+            evidence="Your advisor's note on how each purchase will be paid",
+            task_type="preparation",
+        )
+    if sga:
         outside = [
             *(["off-campus costs"] if not on_campus else []),
             *(["the inflatable rental"] if "inflatable" in acts else []),

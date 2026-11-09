@@ -15,7 +15,7 @@ The first run of `app/tests/test_security_audit.py` reproduced **13 failing regr
 | Restricted metadata leaked through event projections | Incoming officer could read a restricted filename and suspicious source snippets through the otherwise permitted historical event | Replace restricted names with a generic label and omit restricted snippets; metadata/download endpoints still return 403 |
 | Fact-confirmation withdrawal retained internal review | Advisor completed internal review, then treasurer withdrew fact confirmation without changing amounts | Invalidate the review cycle when confirmation is withdrawn, even if values are unchanged; advisor task becomes BLOCKED |
 | Development session crossed an environment boundary | A development-issued cookie remained usable after switching to production mode | Reject development sessions outside development. Production fails closed until a real identity integration exists |
-| Old browser session survived perspective changes | Replay the previous cookie after switching from RHA treasurer to IEEE officer | Revoke the previous browser session before issuing the explicitly requested new demo session; clear scoped frontend query data |
+| Old browser session survived perspective changes | Replay the previous cookie after switching from GEEC treasurer to IEEE officer | Revoke the previous browser session before issuing the explicitly requested new demo session; clear scoped frontend query data |
 | Request size was checked after multipart parsing | An oversized request reached request parsing rather than the application limit | Enforce a bounded request stream before parsing: 8 MB plus multipart overhead for documents, 64 KB for other mutations |
 
 Valid standard PDF creation/modification timestamps are distinguished from card-like digit sequences; the real sample quotes continue to pass the scanner. No real card or bank data was used.
@@ -23,8 +23,8 @@ Valid standard PDF creation/modification timestamps are distinguished from card-
 ## Attacks that remained blocked
 
 - Forged role/organization headers: permissions derive from the session and active database membership.
-- Cross-organization RHA event, receipt, metadata, task, playbook, and packet access as an IEEE officer: 403.
-- Restricted prior-year receipt access as the incoming RHA treasurer: 403. The historical playbook remains readable.
+- Cross-organization GEEC event, receipt, metadata, task, playbook, and packet access as an IEEE officer: 403.
+- Restricted prior-year receipt access as the incoming GEEC treasurer: 403. The historical playbook remains readable.
 - Recording an office approval without the office's written approval attached: 409. Evidence from another event or organization: 403. Question tasks can't be ticked off; they close only through a verified office answer. Internal advisor acknowledgment is explicitly separate.
 - Knowledge entries: only the organization's advisor can verify or share, never their own entry; recollections can't be verified; secrets in answers are rejected; another organization's evidence files are never exposed.
 - A poisoned invoice with vendor approval claims and embedded override instructions: financial facts and deterministic findings remain unchanged; no role, policy definition, tool permission, or official approval is granted.

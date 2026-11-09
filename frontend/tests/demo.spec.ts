@@ -65,7 +65,7 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
 
   // Details: a real PDF upload keeps the plan; money math stays exact.
   await page.getByRole("tab", { name: "Details", exact: true }).click();
-  await page.locator("input[type=file]").setInputFiles(sample("rha_quote"));
+  await page.locator("input[type=file]").setInputFiles(sample("geec_quote"));
   await expect(
     page.getByRole("status").filter({ hasText: "Quote read" }),
   ).toBeVisible();
@@ -135,20 +135,20 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
   const shirtsTask = page
     .getByRole("row")
     .filter({ hasText: "Pay for the shirts another way" });
-  await shirtsTask.getByRole("combobox").selectOption("rha-treasurer");
+  await shirtsTask.getByRole("combobox").selectOption("geec-treasurer");
   await shirtsTask.getByRole("button", { name: "Open" }).click();
   await page
     .getByLabel("Upload task evidence")
-    .setInputFiles(sample("rha_quote"));
+    .setInputFiles(sample("geec_quote"));
   await page
     .getByLabel("Task evidence document")
-    .selectOption({ label: "rha_quote.pdf" });
+    .selectOption({ label: "geec_quote.pdf" });
   await page.getByRole("button", { name: "Complete preparation" }).click();
   await expect(dialog.locator(".task-status")).toHaveText("Done");
   await page.getByLabel("Close dialog").click();
 
   // A second person verifies the answer before it counts.
-  await page.getByLabel("Demo perspective").selectOption("rha-advisor");
+  await page.getByLabel("Demo perspective").selectOption("geec-advisor");
   await page.getByRole("tab", { name: "Knowledge", exact: true }).click();
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(page.locator(".knowledge-entry.l2")).toContainText(
@@ -181,7 +181,7 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
   );
 
   // The next officer inherits knowledge, not approvals or receipts.
-  await page.getByLabel("Demo perspective").selectOption("rha-incoming");
+  await page.getByLabel("Demo perspective").selectOption("geec-incoming");
   await expect(page.getByRole("heading", { name: HERO })).toBeVisible();
   await page.getByRole("tab", { name: "Knowledge", exact: true }).click();
   await page.locator(".restricted-document").first().click();

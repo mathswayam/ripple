@@ -48,6 +48,7 @@ RULE_SOURCES = {
     "bake_sale": "snack-bake-sales",
     "advertising": "ppm-advertising",
     "sga_funding": "sof-apply",
+    "sga_spending": "sof-eligibility",
     "sga_reimburse": "sof-reimburse",
     "sga_closeout": "sof-closeout",
 }
@@ -61,10 +62,12 @@ HERO_PLAN = {
     "activities": ["food", "giveaway_apparel", "gift_cards", "inflatable"],
     "funding_source": "university",
 }
+# The demo organization is fictional: the Golden Eagle Events Club (GEEC).
+DEMO_ORG = ("geec", "Golden Eagle Events Club")
 DEMO_USERS = {
-    "rha-treasurer": ("Maya Chen", "rha", "treasurer"),
-    "rha-advisor": ("Dr. Jordan Ellis", "rha", "advisor"),
-    "rha-incoming": ("Alex Rivera", "rha", "incoming_treasurer"),
+    "geec-treasurer": ("Maya Chen", "geec", "treasurer"),
+    "geec-advisor": ("Dr. Jordan Ellis", "geec", "advisor"),
+    "geec-incoming": ("Alex Rivera", "geec", "incoming_treasurer"),
     "ieee-officer": ("Sam Patel", "ieee", "officer"),
 }
 
@@ -86,7 +89,7 @@ def pdf(path, poisoned=False, receipt=False):
         "Vendor: Pine & Plate Demo Catering",
         "Vendor address: 100 Fictional Lane, Hattiesburg MS 39406",
         "Contact: quotes@example.invalid",
-        "Internal reference: RHA-DEMO-1108",
+        "Internal reference: GEEC-DEMO-1108",
         f"Event: {EVENT_NAME}",
         f"Event date: {HERO_DATE}",
         "Location: On-campus outdoor lawn",
@@ -121,6 +124,10 @@ def pdf(path, poisoned=False, receipt=False):
         c.drawString(45, y, line)
         y -= 20
     c.save()
+
+
+# Seeded identity from before the demo organization became the fictional GEEC.
+LEGACY_DEMO_USER = "rha-treasurer"
 
 
 def schema_is_current():
@@ -163,21 +170,27 @@ def initialize():
         # Local synthetic demo data only: rebuild rather than migrate an outdated schema.
         Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        legacy = db.get(User, LEGACY_DEMO_USER) is not None
+    if legacy:
+        # Synthetic demo data seeded under the old organization: rebuild it.
+        Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
     SAMPLES.mkdir(exist_ok=True)
     for name, poison, receipt in [
-        ("rha_quote.pdf", False, False),
+        ("geec_quote.pdf", False, False),
         ("poisoned_quote.pdf", True, False),
         ("restricted_receipt.pdf", False, True),
     ]:
         pdf(SAMPLES / name, poison, receipt)
     with SessionLocal() as db:
-        if db.get(User, "rha-treasurer"):
+        if db.get(User, "geec-treasurer"):
             # Existing data: keep events and knowledge, but bring cited sources up to date.
             sync_sources(db)
             db.commit()
             return
         for id, name in [
-            ("rha", "Residence Hall Association"),
+            DEMO_ORG,
             ("sga", "Student Government Association"),
             ("ieee", "IEEE Student Chapter"),
         ]:
@@ -202,7 +215,7 @@ def initialize():
         for key in RULES:
             db.add(PolicyRule(id=key, source_id=RULE_SOURCES[key], definition=rule_definition(key)))
         template = EventTemplate(
-            org_id="rha",
+            org_id="geec",
             name=EVENT_NAME,
             knowledge={
                 "category": "Campus programming",
@@ -240,7 +253,7 @@ def initialize():
         db.add(template)
         db.flush()
         event = EventInstance(
-            org_id="rha",
+            org_id="geec",
             template_id=template.id,
             name="New event",
             year=SCENARIO_DATE.year,
@@ -259,7 +272,7 @@ def initialize():
         db.add(
             Document(
                 event_id=event.id,
-                org_id="rha",
+                org_id="geec",
                 filename="restricted_receipt.pdf",
                 path=str(SAMPLES / "restricted_receipt.pdf"),
                 category="historical_receipt",
@@ -268,15 +281,15 @@ def initialize():
         )
         db.add(
             Guidance(
-                org_id="rha",
+                org_id="geec",
                 topic="inflatable",
                 question="Can we have an inflatable at our event?",
-                answer="A previous RHA board had the money approved for a bounce house on the "
+                answer="A previous GEEC board had the money approved for a bounce house on the "
                 "lawn, but it was turned down. Nobody recorded who said no or what was missing.",
                 level=4,
                 office=None,
                 scope={},
-                recorded_by="rha-treasurer",
+                recorded_by="geec-treasurer",
                 visibility="org",
             )
         )

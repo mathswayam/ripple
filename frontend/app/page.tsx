@@ -119,9 +119,9 @@ const demoStageFrom = (
   return 3;
 };
 const demoUsers = [
-  { id: "rha-treasurer", label: "Maya · RHA Treasurer" },
-  { id: "rha-advisor", label: "Jordan · RHA Advisor" },
-  { id: "rha-incoming", label: "Alex · Incoming Treasurer" },
+  { id: "geec-treasurer", label: "Maya · GEEC Treasurer" },
+  { id: "geec-advisor", label: "Jordan · GEEC Advisor" },
+  { id: "geec-incoming", label: "Alex · Incoming Treasurer" },
   { id: "ieee-officer", label: "Sam · IEEE Officer" },
 ];
 const activityOptions: { id: Activity; label: string }[] = [
@@ -366,7 +366,7 @@ function Workspace() {
         if (!(e instanceof ApiError) || e.status !== 401) throw e;
         const health = await api<{ mode: string }>("/health");
         if (health.mode !== "development") throw e;
-        await post("/demo/session", { user_id: "rha-treasurer" });
+        await post("/demo/session", { user_id: "geec-treasurer" });
         return api<Me>("/me");
       }
     },
@@ -633,9 +633,9 @@ function Workspace() {
     perform(async () => {
       setIdentityPending(true);
       await qc.cancelQueries();
-      await post("/demo/session", { user_id: "rha-treasurer" });
+      await post("/demo/session", { user_id: "geec-treasurer" });
       await post("/demo/reset");
-      const next = await authenticatedWorkspace("rha-treasurer");
+      const next = await authenticatedWorkspace("geec-treasurer");
       localStorage.removeItem("ripple-event");
       commitWorkspace(next.user, next.collection, next.view);
       setTab("assistant");
@@ -706,7 +706,7 @@ function Workspace() {
       }
     } else if (demoStage === 5) {
       await perform(async () => {
-        const next = await authenticatedWorkspace("rha-advisor");
+        const next = await authenticatedWorkspace("geec-advisor");
         const pending = next.view.guidance.find(
           (g) => g.level === 2 && g.own_org && !g.verified_by,
         );
@@ -721,7 +721,7 @@ function Workspace() {
       // Hand over: next year's treasurer opens what the org knows. Last year's event is
       // read-only; "Plan next year's event" is there to click live if you want it.
       await perform(async () => {
-        const next = await authenticatedWorkspace("rha-incoming");
+        const next = await authenticatedWorkspace("geec-incoming");
         commitWorkspace(next.user, next.collection, next.view);
         setTab("knowledge");
         // Start at the top, where the read-only notice and "What we know" are.
@@ -981,8 +981,8 @@ function Workspace() {
         : [...draft.activities, id],
     );
   const orgName =
-    org === "rha"
-      ? "Residence Hall Association"
+    org === "geec"
+      ? "Golden Eagle Events Club"
       : org === "ieee"
         ? "IEEE Student Chapter"
         : "Student Government Association";
@@ -1000,12 +1000,14 @@ function Workspace() {
     venueOptions.find((v) => v.id === e.facts.venue)?.label;
   const payer =
     e.facts.funding_source === "sga"
-      ? "SGA funding"
-      : e.facts.funding_source === "university"
-        ? "University funds"
-        : e.facts.funding_source === "org_account"
-          ? "Own account"
-          : null;
+      ? "SGA funds"
+      : e.facts.funding_source === "sga_request"
+        ? "SGA request"
+        : e.facts.funding_source === "university"
+          ? "University funds"
+          : e.facts.funding_source === "org_account"
+            ? "Own account"
+            : null;
   // Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern).
   const moveTab = (ev: React.KeyboardEvent, index: number) => {
     const target: Record<string, number> = {
@@ -1405,7 +1407,8 @@ function Workspace() {
                           }
                         >
                           <option value="unknown">Not sure yet</option>
-                          <option value="sga">SGA funding (SOF)</option>
+                          <option value="sga">Our SGA funds</option>
+                          <option value="sga_request">New SGA request</option>
                           <option value="university">
                             Other university funds
                           </option>
@@ -1991,7 +1994,7 @@ function Workspace() {
                                   .filter((u) =>
                                     org === "ieee"
                                       ? u.id.startsWith("ieee")
-                                      : u.id.startsWith("rha"),
+                                      : u.id.startsWith("geec"),
                                   )
                                   .map((u) => (
                                     <option key={u.id} value={u.id}>
