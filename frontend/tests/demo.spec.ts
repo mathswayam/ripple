@@ -41,7 +41,7 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
   // Ask once: an unclear rule becomes a recorded office answer.
   await page
     .locator(".pack-item")
-    .filter({ hasText: "Ask Event Services about the inflatable" })
+    .filter({ hasText: "Ask Physical Plant about the inflatable" })
     .click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Officer recollection");
@@ -124,7 +124,7 @@ test("assistant, plan details, ask once, verify, roles, packet and handover", as
   await page.getByRole("tab", { name: "Assistant", exact: true }).click();
   await expect(page.locator(".pack-item").first()).toBeVisible();
   await expect(page.locator(".package")).toContainText(
-    "Follow Event Services' answer",
+    "Follow Physical Plant's answer",
   );
   await page.getByRole("tab", { name: "Details", exact: true }).click();
   await page

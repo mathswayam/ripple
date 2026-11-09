@@ -36,6 +36,7 @@ from app.schemas import (
     AssistantRequest,
     DemoSession,
     EventCreate,
+    EventRename,
     FactUpdate,
     GuidanceCreate,
     QuoteFacts,
@@ -380,6 +381,23 @@ def create(body: EventCreate, user=Depends(identity), db=Depends(get_db)):
     return view
 
 
+PLACEHOLDER_NAMES = {"new event", "new student event"}
+
+
+@app.post("/api/events/{event_id}/rename", response_model=EventResponse)
+def rename_event(event_id: int, body: EventRename, user=Depends(identity), db=Depends(get_db)):
+    event, _ = event_access(db, user, event_id, True)
+    name = " ".join(body.name.split())
+    if not name:
+        raise HTTPException(422, "Give the event a name.")
+    if name != event.name:
+        audit(db, event, user, "event_renamed", {"from": event.name, "to": name})
+        event.name = name
+    view = event_view(db, event, user)
+    db.commit()
+    return view
+
+
 @app.delete("/api/events/{event_id}", status_code=204)
 def delete_event(event_id: int, user=Depends(identity), db=Depends(get_db)):
     """Removes an event created by mistake. Events with records are kept for future officers."""
@@ -479,6 +497,10 @@ def assistant(event_id: int, body: AssistantRequest, user=Depends(identity), db=
             meta["note"] = "The online assistant was unavailable, so RIPPLE read it directly."
     if draft is None:
         draft = local_parse(body.text, SCENARIO_DATE)
+    if draft.event_name and event.name.strip().lower() in PLACEHOLDER_NAMES:
+        name = " ".join(draft.event_name.split())[:120]
+        audit(db, event, user, "event_renamed", {"from": event.name, "to": name, "by": "assistant"})
+        event.name = name
     facts = db.get(EventFacts, event.id).data
     planned = QuoteFacts.model_validate(merge(facts, draft))
     update_facts(db, event, user, FactUpdate(facts=planned, confirmed=False))
@@ -1035,7 +1057,7 @@ def comparison(event_id: int, user=Depends(identity), db=Depends(get_db)):
 def record_guidance(
     event_id: int, body: GuidanceCreate, user=Depends(identity), db=Depends(get_db)
 ):
-    event, _ = event_access(db, user, event_id, True)
+    event, m = event_access(db, user, event_id, True)
     if body.topic not in RULES:
         raise HTTPException(422, "Unknown requirement topic.")
     if body.level == 2 and not body.office:
@@ -1059,10 +1081,15 @@ def record_guidance(
         visibility="org",
         valid_until=next_fiscal_year_start(SCENARIO_DATE) if body.level == 2 else None,
         fictional=body.fictional,
+        # The advisor is the verifier: their own office answer or outcome counts as verified.
+        # Answers students record still wait for the advisor.
+        verified_by=user["id"] if m.role == "advisor" and body.level in (2, 3) else None,
     )
     db.add(g)
     db.flush()
     audit(db, event, user, "knowledge_recorded", {"guidance_id": g.id, "level": g.level})
+    if g.verified_by:
+        audit(db, event, user, "knowledge_verified", {"guidance_id": g.id})
     view = event_view(db, event, user)
     db.commit()
     return view
@@ -1084,8 +1111,6 @@ def verify_guidance(guidance_id: int, user=Depends(identity), db=Depends(get_db)
         raise HTTPException(
             409, "A recollection can't be verified. Record the office's written answer instead."
         )
-    if g.recorded_by == user["id"]:
-        raise HTTPException(409, "Someone other than the person who recorded it must verify it.")
     g.verified_by = user["id"]
     event = db.get(EventInstance, g.event_id) if g.event_id else None
     if event:

@@ -106,6 +106,11 @@ class FactUpdate(BaseModel):
 class EventCreate(BaseModel):
     name: str = Field(min_length=1, max_length=180)
     org_id: str
+
+
+class EventRename(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
     _screen = field_validator("name")(ensure_safe_text)
 
 

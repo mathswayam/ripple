@@ -101,6 +101,45 @@ def test_outside_caterer_needs_eagle_dining_release():
     assert "first right of refusal" not in eagle["action"]
 
 
+def test_eagle_dining_with_own_funds_is_an_order_not_an_approval():
+    own = facts(vendor={"name": "Eagle Dining"}, funding_source="org_account")
+    food = requirement(own, "food")
+    assert food["title"] == "Catering order with Eagle Dining"
+    assert food["action"] == "Place the catering order with Eagle Dining."
+    assert food["money_bucket"] is None
+    assert food["task_type"] == "preparation"
+    assert "first right of refusal" not in food["summary"]
+    assert evaluate_plan(own, TODAY)["feasibility"]["money"]["needs_approval"] == "0.00"
+    # University money keeps the Food Purchase Form approval the P-Card manual requires.
+    university = requirement(facts(vendor={"name": "Eagle Dining"}), "food")
+    assert university["money_bucket"] == "needs_approval"
+    assert "Food Purchase Form" in university["action"]
+
+
+def test_quote_total_needs_only_what_is_planned_and_accepts_zero():
+    food_only = dict(
+        activities=["food"], apparel_amount=None, gift_card_amount=None, sales_tax=None
+    )
+    b = budget(facts(**food_only, gratuity_percent=None))
+    assert b["total"] is None
+    assert b["missing"] == ["gratuity_percent", "sales_tax"]
+    b = budget(facts(**food_only | {"sales_tax": "0"}, gratuity_percent="0"))
+    assert (b["total"], b["missing"]) == ("260.00", [])
+    assert budget(QuoteFacts())["total"] == "0.00"
+
+
+def test_lawn_inflatable_cites_usm_policy_and_asks_physical_plant():
+    lawn = requirement(facts(), "inflatable")
+    assert lawn["verdict"] == "ASK"
+    assert lawn["office"] == "Physical Plant"
+    assert lawn["short"] == "Ask Physical Plant about the inflatable"
+    assert lawn["source_ids"] == ["lawn-inflatables"]
+    assert CITATIONS["lawn-inflatables"][2] == "https://usm.policystat.com/policy/16419411/latest"
+    indoors = requirement(facts(venue="union_complex"), "inflatable")
+    assert indoors["source_ids"] == ["staked-items"]
+    assert indoors["short"] == "Ask Event Services about the inflatable"
+
+
 def test_giveaway_shirts_and_gift_cards_are_not_with_university_funds():
     assert requirement(facts(), "apparel")["verdict"] == "NOT_WITH_FUNDS"
     assert requirement(facts(), "gift")["verdict"] == "NOT_WITH_FUNDS"

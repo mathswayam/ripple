@@ -5,7 +5,7 @@ RIPPLE never guesses a policy outcome. Each requirement is backed by one of four
 | Level | Meaning | Can it settle a question? |
 |---|---|---|
 | 1 · Published policy | A public USM document, cited with its version and link | Yes, within its stated scope |
-| 2 · Office answer | An office's written reply, recorded by an officer and **verified by someone else** (the advisor) | Yes, only for its venue and date scope, and only until its re-check date (the next July 1) |
+| 2 · Office answer | An office's written reply, **verified by the advisor**. A student's entry waits for the advisor; an entry the advisor records is verified when saved | Yes, only for its venue and date scope, and only until its re-check date (the next July 1) |
 | 3 · Organization outcome | What happened to this organization before | No. Shown as context only |
 | 4 · Officer recollection | Something someone remembers | No. It prompts a question |
 
@@ -23,14 +23,15 @@ Passages in the app are short excerpts that point to the source; read the source
 | [Food Purchase Form](https://www.usm.edu/procurement-contract-services/_documents/foodpurchaseformupdated9072025.pdf) | Updated 09/2025 | Aramark contract and first right of refusal over $200; two signatures; gratuity over 20% needs justification; no sales tax |
 | [Contract Services](https://www.usm.edu/procurement-contract-services/contract-services-0.php) | Retrieved Nov 2026 | Only delegated officials sign; event and rental agreements are contracts; initial review up to 5 business days; fully executed before purchase |
 | [Purchasing 101](https://www.usm.edu/procurement-contract-services/_documents/purchasing101handout.pdf) | 03/2026 | Individual performers need Tax Compliance review and a signed PSA |
-| Outdoor event setup guidance | **Link to be confirmed** | "Tents, stages, flooring, inflatables or other items requiring stakes require the approval and guidance of Event Services and Physical Plant." Supplied by an RHA officer; the app labels it *link pending* until the source URL is added. |
+| [USM PolicyStat · policy 16419411](https://usm.policystat.com/policy/16419411/latest) | USM sign-in required | "Lawn space may only be utilized for inflatables under the supervision/approval of Physical Plant." Quoted by an RHA officer, because the policy library requires a USM login. Used for inflatables on lawn space, so RIPPLE asks Physical Plant. |
+| Outdoor event setup guidance | **Link to be confirmed** | "Tents, stages, flooring, inflatables or other items requiring stakes require the approval and guidance of Event Services and Physical Plant." Supplied by an RHA officer. Used for tents, stages and inflatables away from lawn space; the app labels it *link pending* until its source URL is added. |
 
 The older P-Card manual (06/2024) lists a $150 food threshold. The Food Purchase Form (09/2025) is the newer document and lists $200, so RIPPLE uses $200 and notes the older copy.
 
 ## What is synthetic
 
 - The officer recollection about inflatables reflects a real RHA experience, recorded as level 4 (unverified).
-- The Event Services reply used in the walkthrough is **fictional** and is labeled that way in the app. It is not a USM decision.
+- The Physical Plant reply used in the walkthrough is **fictional** and is labeled that way in the app. It is not a USM decision.
 - Vendors, quotes, receipts, people and amounts are fictional.
 
 ## Official PDF templates

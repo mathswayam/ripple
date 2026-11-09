@@ -501,11 +501,21 @@ def test_ask_once_office_answer_needs_independent_verification(client):
     assert client.post(f"/api/guidance/{note['id']}/verify").status_code == 409
 
 
-def test_advisor_cannot_verify_their_own_entry(client):
+def test_an_answer_the_advisor_records_counts_as_verified(client):
+    # One advisor per organization is normal; their own office answer must not get stuck.
     login(client, "rha-advisor")
     r = client.post(E + "/guidance", json=INFLATABLE_ANSWER)
+    assert r.status_code == 200, r.text
     entry = next(g for g in r.json()["guidance"] if g["level"] == 2)
-    assert client.post(f"/api/guidance/{entry['id']}/verify").status_code == 409
+    assert entry["verified_by"] == "rha-advisor"
+    assert inflatable(r.json())["verdict"] == "ANSWERED"
+    # A recollection is still never verified, whoever records it.
+    note = dict(INFLATABLE_ANSWER, level=4, office=None, answer="Someone said no.")
+    r = client.post(E + "/guidance", json=note)
+    assert (
+        next(g for g in r.json()["guidance"] if g["answer"] == "Someone said no.")["verified_by"]
+        is None
+    )
 
 
 def test_knowledge_is_private_until_verified_and_shared(client):
@@ -610,3 +620,44 @@ def test_delete_respects_organization_and_handover_rules(client):
     assert "next-year plan" in r.json()["detail"]
     login(client, "rha-incoming")
     assert client.delete(f"/api/events/{replay['id']}").status_code == 204
+
+
+def test_rename_and_assistant_naming(client):
+    eid = client.post("/api/events", json={"name": "New event", "org_id": "rha"}).json()["id"]
+    r = client.post(
+        f"/api/events/{eid}/assistant",
+        json={"text": "Mugs and Movies inside the RHA center on Dec 3, about 120 students."},
+    )
+    assert r.json()["view"]["name"] == "Mugs and Movies"
+    # Once named, a description never renames it; the officer renames it directly.
+    r = client.post(f"/api/events/{eid}/assistant", json={"text": "Bingo Night on Dec 4"})
+    assert r.json()["view"]["name"] == "Mugs and Movies"
+    r = client.post(f"/api/events/{eid}/rename", json={"name": "  Mugs  & Movies Night "})
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "Mugs & Movies Night"
+    assert client.post(f"/api/events/{eid}/rename", json={"name": "   "}).status_code == 422
+    assert client.post(E + "/rename", json={"name": "Fall Fest"}).status_code == 200
+    login(client, "ieee-officer")
+    assert client.post(E + "/rename", json={"name": "Taken over"}).status_code == 403
+    login(client, "rha-incoming")
+    assert client.post(E + "/rename", json={"name": "Edited history"}).status_code == 403
+
+
+def test_existing_data_picks_up_new_sources_without_losing_events(client):
+    from app.models import EventInstance, PolicyRule, PolicySource
+    from app.seed import initialize
+
+    # A database created before the PolicyStat source existed.
+    with SessionLocal() as db:
+        db.get(PolicyRule, "inflatable").source_id = "staked-items"
+        db.flush()
+        db.delete(db.get(PolicySource, "lawn-inflatables"))
+        db.commit()
+    initialize()
+    with SessionLocal() as db:
+        source = db.get(PolicySource, "lawn-inflatables")
+        assert source.source_url == "https://usm.policystat.com/policy/16419411/latest"
+        assert source.review_status == "PUBLISHED"
+        assert db.get(PolicyRule, "inflatable").source_id == "lawn-inflatables"
+        assert db.get(EventInstance, 1).name == "Fall Fest Carnival"
+    assert any(s["id"] == "lawn-inflatables" for s in view(client)["sources"])

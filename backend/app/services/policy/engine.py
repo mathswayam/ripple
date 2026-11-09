@@ -16,6 +16,14 @@ def money(v):
     return format(v.quantize(D(".01"), rounding=ROUND_HALF_UP), ".2f")
 
 
+# Quote lines that belong to a planned activity. A line for something not planned isn't required.
+COSTED = {
+    "food": "food_amount",
+    "giveaway_apparel": "apparel_amount",
+    "gift_cards": "gift_card_amount",
+}
+
+
 def budget(f: QuoteFacts):
     gratuity = (
         None
@@ -24,8 +32,23 @@ def budget(f: QuoteFacts):
             D(".01"), rounding=ROUND_HALF_UP
         )
     )
-    vals = [f.food_amount, f.apparel_amount, f.gift_card_amount, f.sales_tax, gratuity]
-    total = None if any(v is None for v in vals) else sum(vals, D(0))
+    planned = set(f.activities)
+    lines = (f.food_amount, f.apparel_amount, f.gift_card_amount)
+    # The total is unknown only while something it depends on is missing; 0 is a real answer.
+    missing = [
+        field
+        for activity, field in COSTED.items()
+        if activity in planned and getattr(f, field) is None
+    ]
+    if ("food" in planned or f.food_amount is not None) and f.gratuity_percent is None:
+        missing.append("gratuity_percent")
+    if (planned & set(COSTED) or any(v is not None for v in lines)) and f.sales_tax is None:
+        missing.append("sales_tax")
+    total = (
+        None
+        if missing
+        else sum((v for v in (*lines, f.sales_tax, gratuity) if v is not None), D(0))
+    )
     avoidable = (f.sales_tax or D(0)) + (
         max(D(0), (gratuity or D(0)) - (f.food_amount or D(0)) * D(".20"))
     )
@@ -33,6 +56,7 @@ def budget(f: QuoteFacts):
         "food": None if f.food_amount is None else money(f.food_amount),
         "gratuity": None if gratuity is None else money(gratuity),
         "total": None if total is None else money(total),
+        "missing": missing,
         "potential_avoidable_charge": money(avoidable),
         "restricted_purchase_amount": money(
             (f.gift_card_amount or D(0)) if f.funding_source != "org_account" else D(0)

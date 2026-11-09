@@ -155,6 +155,13 @@ CITATIONS = {
         "Services performed by non-corporate entities must be reviewed and approved by "
         "USM's Tax Compliance department and include a signed PSA.",
     ),
+    "lawn-inflatables": (
+        "USM policy on lawn space (PolicyStat 16419411)",
+        "USM PolicyStat · USM sign-in required · quoted by an RHA officer, Nov 2026",
+        "https://usm.policystat.com/policy/16419411/latest",
+        "Lawn space may only be utilized for inflatables under the supervision/approval of "
+        "Physical Plant.",
+    ),
     "staked-items": (
         "Outdoor event setup guidance",
         "Posted USM guidance supplied by an RHA officer · source link to be confirmed",
@@ -224,6 +231,12 @@ SHORT_BY_VERDICT = {
 def short_line(r: dict, eagle: bool) -> str:
     if r["id"] == "food":
         return "Order through Eagle Dining" if eagle else "Get Eagle Dining's written release"
+    if r["id"] in ("inflatable", "structures") and r["verdict"] == "ASK":
+        # Name the first office that decides, e.g. "Ask Physical Plant about the inflatable".
+        office = r["office"].split(" · ")[0]
+        return (
+            f"Ask {office} about the {'inflatable' if r['id'] == 'inflatable' else 'tent or stage'}"
+        )
     return SHORT_BY_VERDICT.get((r["id"], r["verdict"])) or SHORT.get(r["id"], r["title"])
 
 
@@ -347,36 +360,54 @@ def evaluate_plan(f: QuoteFacts, today: date, guidance: list[dict] | None = None
 
     if "food" in acts and f.location != "off_campus":
         eagle = any(k in vendor.lower() for k in ("eagle dining", "aramark"))
-        steps = (
-            "Order through Eagle Dining catering."
-            if eagle
-            else f"Request Eagle Dining's written first right of refusal before using {vendor}."
-        )
-        if university:
-            steps += (
-                " Then get the Food Purchase Form signed by two people and approved by "
-                "Procurement before anything is bought."
-            )
         amount = (f.food_amount or D(0)) + (
             (f.food_amount or D(0)) * (f.gratuity_percent or D(0)) / D(100)
         ).quantize(D(".01"), rounding=ROUND_HALF_UP)
-        add(
-            "food",
-            "ACTION",
-            "Eagle Dining is expected for on-campus food. Outside caterers need Eagle Dining's "
-            "release, and the snack policy can't be used to feed attendees."
-            + (
-                " Food on university funds also needs prior written approval." if university else ""
-            ),
-            steps,
-            "Eagle Dining" + (" → Procurement (P-Card)" if university else ""),
-            ["lsi-food", "food-form-aramark"] + (["pcard-food"] if university else []),
-            amount=money(amount),
-            money_bucket="needs_approval",
-            note="An older P-Card manual (06/2024) still lists $150; the Food Purchase Form "
-            "(09/2025) is the newer document.",
-            task_type="official",
-        )
+        if eagle and f.funding_source == "org_account":
+            # Using campus dining with the organization's own money: LSI's expectation is met,
+            # no release is needed, and the university's food purchase approval doesn't apply.
+            add(
+                "food",
+                "ACTION",
+                "Eagle Dining is the expected caterer for on-campus events, so no release is "
+                "needed. Your organization pays with its own funds.",
+                "Place the catering order with Eagle Dining.",
+                "Eagle Dining",
+                ["lsi-food"],
+                title="Catering order with Eagle Dining",
+                amount=money(amount) if f.food_amount else None,
+                task_type="preparation",
+            )
+        else:
+            steps = (
+                "Order through Eagle Dining catering."
+                if eagle
+                else f"Request Eagle Dining's written first right of refusal before using {vendor}."
+            )
+            if university:
+                steps += (
+                    " Then get the Food Purchase Form signed by two people and approved by "
+                    "Procurement before anything is bought."
+                )
+            add(
+                "food",
+                "ACTION",
+                "Eagle Dining is expected for on-campus food. Outside caterers need Eagle Dining's "
+                "release, and the snack policy can't be used to feed attendees."
+                + (
+                    " Food on university funds also needs prior written approval."
+                    if university
+                    else ""
+                ),
+                steps,
+                "Eagle Dining" + (" → Procurement (P-Card)" if university else ""),
+                ["lsi-food", "food-form-aramark"] + (["pcard-food"] if university else []),
+                amount=money(amount),
+                money_bucket="needs_approval",
+                note="An older P-Card manual (06/2024) still lists $150; the Food Purchase Form "
+                "(09/2025) is the newer document.",
+                task_type="official",
+            )
 
     if (
         "food" in acts
@@ -486,7 +517,21 @@ def evaluate_plan(f: QuoteFacts, today: date, guidance: list[dict] | None = None
             )
 
     structures = acts & {"inflatable", "tent_or_stage"}
-    if structures:
+    if structures and "inflatable" in structures and f.venue == "outdoor_space":
+        # USM policy names Physical Plant for inflatables on lawn space. It doesn't say whether
+        # your inflatable is approved, what they need, or how far ahead, so it's still a question.
+        add(
+            "inflatable",
+            "ASK",
+            "USM policy says lawn space may be used for inflatables only under Physical Plant's "
+            "supervision and approval. It doesn't say what they need from you or how far ahead.",
+            "Ask Physical Plant to approve and supervise the inflatable on the lawn for your date, "
+            "and what they need from you and the vendor.",
+            "Physical Plant",
+            ["lawn-inflatables"],
+            task_type="question",
+        )
+    elif structures:
         key = "inflatable" if "inflatable" in structures else "structures"
         what = "an inflatable" if key == "inflatable" else "a tent or stage"
         add(

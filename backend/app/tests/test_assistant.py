@@ -1,8 +1,9 @@
 from datetime import date
 
+from app.schemas import QuoteFacts
 from app.services.assistant import llm
 from app.services.assistant.package import apply_wording
-from app.services.assistant.parser import PlanDraft, local_parse
+from app.services.assistant.parser import PlanDraft, local_parse, merge
 from app.tests.conftest import login
 
 E = "/api/events/1"
@@ -22,6 +23,37 @@ def test_local_parser_reads_a_plain_description():
     assert d.funding_source == "university"
     assert d.activities == ["food", "giveaway_apparel", "gift_cards", "inflatable"]
     assert d.vendor_name == "Pine & Plate"
+
+
+def test_local_parser_reads_the_name_and_campus_dining():
+    d = local_parse(
+        "Mugs and Movies inside the RHA center on Dec 3, about 120 students. Food from "
+        "Eagle dining. It's a larger event paid with our own funds.",
+        TODAY,
+    )
+    assert d.event_name == "Mugs and Movies"
+    assert d.vendor_name == "Eagle Dining"
+    assert (d.venue, d.funding_source, d.activities) == ("residence_hall", "org_account", ["food"])
+    assert local_parse(CARNIVAL, TODAY).event_name == "Fall Fest Carnival"
+    for text in ["We're doing a movie night", "About 150 people.", "Pizza, shirts and a DJ"]:
+        assert local_parse(text, TODAY).event_name is None
+
+
+def test_follow_ups_add_to_the_plan_and_no_takes_things_out():
+    plan = merge(QuoteFacts().model_dump(mode="json"), local_parse(CARNIVAL, TODAY))
+    assert plan["activities"] == ["food", "giveaway_apparel", "gift_cards", "inflatable"]
+    plan = merge(plan, local_parse("We'll also have a DJ.", TODAY))
+    assert plan["activities"] == [
+        "food",
+        "giveaway_apparel",
+        "gift_cards",
+        "inflatable",
+        "performer",
+    ]
+    plan = merge(plan, local_parse("Actually, no bounce house and skip the gift cards.", TODAY))
+    assert plan["activities"] == ["food", "giveaway_apparel", "performer"]
+    unchanged = merge(plan, local_parse("Not sure about the DJ yet.", TODAY))
+    assert unchanged["activities"] == plan["activities"]
 
 
 def test_local_parser_matches_whole_words_only():

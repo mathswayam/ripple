@@ -27,6 +27,7 @@ class RequirementResponse(Extensible):
 
 class BudgetResponse(Extensible):
     total: str | None
+    missing: list[str] = []
     gratuity: str | None
     potential_avoidable_charge: str
     restricted_purchase_amount: str

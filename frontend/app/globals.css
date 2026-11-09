@@ -761,6 +761,38 @@ h1 {
   line-height: 1.15;
   letter-spacing: -0.01em;
 }
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.title-row .rename {
+  flex: none;
+  color: var(--text-3);
+}
+.title-row .rename:hover:not(:disabled) {
+  color: var(--text);
+}
+.title-input {
+  width: min(100%, 720px);
+  height: auto;
+  margin-bottom: -4px;
+  padding: 0 0 2px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 2px solid var(--gold);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.title-input:focus-visible {
+  outline: none;
+  background: var(--gray-a2);
+}
 .event-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1598,6 +1630,20 @@ h1 {
 .quote-extra b {
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+.percent-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.quote-extra .percent-field input {
+  width: 64px;
+}
+.quote-missing {
+  padding: 0 12px 12px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 13px;
 }
 .quote-total {
   display: flex;
@@ -2710,7 +2756,8 @@ td:first-child b {
     align-items: flex-start;
     gap: 16px;
   }
-  h1 {
+  h1,
+  .title-input {
     font-size: 30px;
   }
   .ask > label {

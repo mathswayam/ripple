@@ -48,6 +48,7 @@ import {
   Mail,
   MapPin,
   NotebookPen,
+  Pencil,
   Plus,
   Send,
   Share2,
@@ -143,9 +144,9 @@ const demoAnswer = {
   question:
     "Can we use a rented inflatable on an outdoor campus lawn for Fall Fest Carnival, and what do you need from us and the vendor?",
   answer:
-    "FICTIONAL DEMO REPLY, not a real USM decision. Event Services: an inflatable on an outdoor lawn can be considered with Event Services and Physical Plant approval. Send the vendor's certificate of insurance, the anchoring plan (weights or stakes), and the rental agreement for Procurement contract review. Please allow 14 days.",
+    "FICTIONAL DEMO REPLY, not a real USM decision. Physical Plant: an inflatable on the lawn can be approved under our supervision. Send the vendor's certificate of insurance, the anchoring plan (weights or stakes), and the rental agreement for Procurement contract review. Please allow 14 days.",
   level: 2 as const,
-  office: "Event Services",
+  office: "Physical Plant",
   lead_days: 14,
   scope: { venue: "outdoor_space" },
   fictional: true,
@@ -182,7 +183,24 @@ const financialInputs = z.object({
   apparel_amount: moneyInput,
   gift_card_amount: moneyInput,
   sales_tax: moneyInput,
+  gratuity_percent: z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Use a gratuity percent like 0, 18, or 20.")
+    .refine((v) => Number(v) <= 100, "Gratuity must be at most 100%.")
+    .nullable(),
 });
+// What the quote total is still waiting for, in plain words.
+const totalNeeds: Record<string, string> = {
+  food_amount: "food & catering",
+  apparel_amount: "custom apparel",
+  gift_card_amount: "gift cards",
+  gratuity_percent: "gratuity %",
+  sales_tax: "sales tax",
+};
+const listOf = (items: string[]) =>
+  items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 export default function Home() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -216,6 +234,9 @@ function Workspace() {
   const [demoStage, setDemoStage] = useState(0);
   const [askText, setAskText] = useState("");
   const [said, setSaid] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const cancelRename = useRef(false);
   const [assistantResult, setAssistantResult] = useState<{
     revision: number;
     package: Package;
@@ -364,6 +385,11 @@ function Workspace() {
   };
   const updateCache = (value: EventView) => {
     qc.setQueryData(["event", value.id, me.data?.id], value);
+    qc.setQueryData<EventSummary[]>(["events", me.data?.id], (old) =>
+      old?.map((item) =>
+        item.id === value.id ? { ...item, name: value.name } : item,
+      ),
+    );
   };
   const refresh = () => qc.invalidateQueries({ queryKey: ["event", eventId] });
   const simulate = async (facts: Facts, confirmed = false) => {
@@ -419,6 +445,18 @@ function Workspace() {
       return result;
     });
     return reply;
+  };
+  const renameEvent = async (value: string) => {
+    setRenaming(false);
+    if (cancelRename.current) {
+      cancelRename.current = false;
+      return;
+    }
+    const name = value.trim().replace(/\s+/g, " ");
+    if (!e || !name || name === e.name) return;
+    await perform(async () => {
+      updateCache(await post<EventView>(`/events/${e.id}/rename`, { name }));
+    }, "Renamed.");
   };
   const newEvent = async () => {
     if (!org) return;
@@ -578,7 +616,11 @@ function Workspace() {
         updateCache(updated);
         return updated;
       },
-      answerForm.level === 2 ? "Saved. Waiting for advisor." : "Saved.",
+      role === "advisor" && answerForm.level !== 4
+        ? "Saved and verified."
+        : answerForm.level === 2
+          ? "Saved. Waiting for advisor."
+          : "Saved.",
     );
     if (saved) setModal("requirement");
   };
@@ -867,7 +909,43 @@ function Workspace() {
                   ))}
                 </select>
               )}
-              <h1>{e.name}</h1>
+              <div className="title-row">
+                {renaming ? (
+                  <input
+                    className="title-input"
+                    aria-label="Event name"
+                    name="event_name"
+                    autoComplete="off"
+                    maxLength={120}
+                    value={nameDraft}
+                    autoFocus
+                    onChange={(ev) => setNameDraft(ev.target.value)}
+                    onKeyDown={(ev) => {
+                      if (ev.key === "Enter") ev.currentTarget.blur();
+                      if (ev.key === "Escape") {
+                        cancelRename.current = true;
+                        ev.currentTarget.blur();
+                      }
+                    }}
+                    onBlur={() => void renameEvent(nameDraft)}
+                  />
+                ) : (
+                  <h1>{e.name}</h1>
+                )}
+                {!readOnly && !renaming && (
+                  <button
+                    className="icon-button rename"
+                    aria-label="Rename event"
+                    disabled={busy || !connected}
+                    onClick={() => {
+                      setNameDraft(e.name);
+                      setRenaming(true);
+                    }}
+                  >
+                    <Pencil size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
               <div className="event-meta">
                 <span>
                   <CalendarDays size={14} aria-hidden="true" />
@@ -1273,10 +1351,38 @@ function Workspace() {
                             }
                           />
                         </label>
-                        <span>
-                          Gratuity ({e.facts.gratuity_percent ?? "?"}%){" "}
-                          <b>{currency(e.analysis.budget.gratuity)}</b>
-                        </span>
+                        <label>
+                          Gratuity{" "}
+                          <span className="percent-field">
+                            <input
+                              aria-label="Gratuity percent"
+                              name="gratuity_percent"
+                              autoComplete="off"
+                              inputMode="decimal"
+                              type="number"
+                              step="0.5"
+                              min="0"
+                              max="100"
+                              value={draft.gratuity_percent ?? ""}
+                              disabled={readOnly || busy}
+                              onChange={(ev) =>
+                                change(
+                                  "gratuity_percent",
+                                  ev.target.value || null,
+                                  false,
+                                )
+                              }
+                              onBlur={() =>
+                                draft.gratuity_percent !==
+                                  e.facts.gratuity_percent && simulate(draft)
+                              }
+                            />
+                            %
+                          </span>
+                          {e.analysis.budget.gratuity && (
+                            <b>{currency(e.analysis.budget.gratuity)}</b>
+                          )}
+                        </label>
                       </div>
                       <div className="quote-total">
                         <span>Quote total</span>
@@ -1284,6 +1390,17 @@ function Workspace() {
                           {currency(e.analysis.budget.total)}
                         </strong>
                       </div>
+                      {(e.analysis.budget.missing?.length ?? 0) > 0 && (
+                        <p className="quote-missing">
+                          Add{" "}
+                          {listOf(
+                            e.analysis.budget.missing!.map(
+                              (field) => totalNeeds[field] ?? field,
+                            ),
+                          )}{" "}
+                          (0 if none)
+                        </p>
+                      )}
                     </div>
                     <details className="provenance">
                       <summary>
@@ -2103,13 +2220,16 @@ function KnowledgeEntry({
       <b>{g.question}</b>
       <p>{g.answer}</p>
       <small>
-        {g.office ? `${g.office} · ` : ""}recorded by{" "}
-        {g.recorded_by_name ?? g.recorded_by}
-        {g.verified_by
-          ? ` · verified by ${g.verified_by_name ?? g.verified_by}`
-          : g.level === 2
-            ? " · awaiting advisor verification"
-            : " · unverified"}
+        {g.office ? `${g.office} · ` : ""}
+        {g.verified_by && g.verified_by === g.recorded_by
+          ? `recorded and verified by ${g.verified_by_name ?? g.verified_by}`
+          : `recorded by ${g.recorded_by_name ?? g.recorded_by}${
+              g.verified_by
+                ? ` · verified by ${g.verified_by_name ?? g.verified_by}`
+                : g.level === 4
+                  ? " · unverified"
+                  : " · awaiting advisor verification"
+            }`}
         {g.scope?.venue
           ? ` · scope: ${g.scope.venue.replaceAll("_", " ")}`
           : ""}
@@ -2120,7 +2240,7 @@ function KnowledgeEntry({
       </small>
       {role === "advisor" && g.own_org && (
         <div className="knowledge-actions">
-          {g.level === 2 && !g.verified_by && (
+          {(g.level === 2 || g.level === 3) && !g.verified_by && (
             <button
               className="button small"
               disabled={busy}

@@ -68,7 +68,7 @@ test("five-step demo uses real APIs, no internet, no navigation, and restarts", 
   await step("Advisor verifies").click();
   await expect(page.getByLabel("Demo perspective")).toHaveValue("rha-advisor");
   await expect(page.locator(".package")).toContainText(
-    "Follow Event Services' answer",
+    "Follow Physical Plant's answer",
   );
   await step("Hand over to next year").click();
   await expect(page.getByLabel("Demo perspective")).toHaveValue("rha-incoming");
@@ -110,7 +110,7 @@ test("accessible assistant, keyboard dialog, graph drag and responsive layouts",
   await audit(page);
   const item = page
     .locator(".pack-item")
-    .filter({ hasText: "Ask Event Services about the inflatable" });
+    .filter({ hasText: "Ask Physical Plant about the inflatable" });
   await item.click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByLabel("Close dialog")).toBeFocused();
@@ -266,4 +266,82 @@ test("a mistaken new event can be deleted after confirming; recorded events can'
   ).toBeVisible();
   await expect(page.locator(".toast")).toContainText("Event deleted");
   expect((await (await page.request.get("/api/events")).json()).length).toBe(1);
+});
+
+test("a new event is named from its description, keeps follow-ups, and totals with zero gratuity", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await golden(page);
+  await page.getByRole("button", { name: "New event", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "New event", exact: true }),
+  ).toBeVisible();
+  const ask = async (text: string) => {
+    await page.getByLabel("What are you planning?").fill(text);
+    await page.getByRole("button", { name: "Check my plan" }).click();
+    await expect(page.locator(".you-said")).toContainText(text.slice(0, 20));
+  };
+  await ask(
+    "Mugs and Movies inside the RHA center on Dec 3, about 120 students. Food from Eagle dining. It's a larger event paid with our own funds.",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Mugs and Movies", exact: true }),
+  ).toBeVisible();
+  // Campus dining with the organization's own money is an order, not an approval.
+  await expect(page.locator(".package")).toContainText(
+    "Order through Eagle Dining",
+  );
+  await expect(page.locator(".package")).not.toContainText("needs approval");
+  // A follow-up adds to the plan instead of replacing it.
+  await ask("We'll also have a DJ.");
+  await expect(page.locator(".package")).toContainText(
+    "Order through Eagle Dining",
+  );
+  // Rename by hand.
+  await page.getByRole("button", { name: "Rename event" }).click();
+  await page.getByLabel("Event name").fill("Mugs & Movies Night");
+  await page.getByLabel("Event name").press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Mugs & Movies Night", exact: true }),
+  ).toBeVisible();
+  // The quote total says what it needs, and 0 is a real answer.
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expect(page.getByTestId("quote-total")).toHaveText("Unknown");
+  await expect(page.locator(".quote-missing")).toContainText(
+    "food & catering, gratuity % and sales tax",
+  );
+  for (const [label, value] of [
+    ["Food & catering amount", "300.00"],
+    ["Gratuity percent", "0"],
+    ["Sales tax", "0"],
+  ]) {
+    await page.getByLabel(label).fill(value);
+    await page.getByLabel(label).press("Tab");
+  }
+  await expect(page.getByTestId("quote-total")).toHaveText("$300.00");
+  await expect(page.locator(".quote-missing")).toHaveCount(0);
+  await audit(page);
+});
+
+test("an answer the advisor records counts as verified", async ({ page }) => {
+  await golden(page);
+  await page.getByLabel("Demo perspective").selectOption("rha-advisor");
+  await expect(page.getByLabel("Demo perspective")).toHaveValue("rha-advisor");
+  await page
+    .locator(".pack-item")
+    .filter({ hasText: "Ask Physical Plant about the inflatable" })
+    .click();
+  await page.getByRole("button", { name: "Record an answer" }).click();
+  await page.getByRole("button", { name: "Use demo reply" }).click();
+  await page.getByRole("button", { name: "Save to knowledge" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "recorded and verified by Dr. Jordan Ellis",
+  );
+  await expect(dialog.getByRole("button", { name: "Verify" })).toHaveCount(0);
+  await page.getByLabel("Close dialog").click();
+  await expect(page.locator(".package")).toContainText(
+    "Follow Physical Plant's answer",
+  );
 });

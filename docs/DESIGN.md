@@ -63,10 +63,12 @@ Body type is [Geist](https://vercel.com/font) and headings use Bitter, both bund
 ## Interaction model
 
 - **One question.** The Assistant tab opens on "What are you planning?" The voice button and "Check my plan" sit inside the input box, as in current AI tools.
-- **Like any assistant.** A sent message moves into the answer as a quoted "You" line, and the box clears for the next message. A follow-up changes only what it mentions: "About 150 people" keeps the date, venue and activities. This also removes a trap where the box still said "Nov 15" after the plan moved to Dec 1.
+- **Like any assistant.** A sent message moves into the answer as a quoted "You" line, and the box clears for the next message. A follow-up changes only what it mentions: "About 150 people" keeps the date, venue and activities. Activities add up ("We'll also have a DJ" keeps the food), and "no bounce house" takes one out. This also removes a trap where the box still said "Nov 15" after the plan moved to Dec 1.
 - **The answer.** A verdict with an icon, one gold action (for example "Move to Dec 1"), the money as three large figures, and three lists: Do next, Not with university money, and Ask first. Every row opens its source.
 - **Tabs.** Proper ARIA tabs: arrow keys, Home and End move between them. The open tab is kept in the URL (`?tab=details`), so a reload or a shared link lands in the same place.
 - **Demo controls.** The five-step walkthrough is a solid black bar floating at the bottom of the screen, apart from the product UI. Its button never moves during a pitch. The person switcher lives in the header, where an account menu would be.
+- **Naming.** A new event takes its name from the description ("Mugs and Movies inside the RHA center…" becomes "Mugs and Movies") while it is still called "New event". The pencil beside the title renames it at any time.
+- **Quote total.** It counts only what's planned. Gratuity and sales tax accept 0. While something is missing, the line under the total says exactly what to add.
 - **Delete event.** "Delete event" appears only on an event with no records: no uploaded documents, recorded answers, recorded approvals or next-year plan. That covers an event created by mistake. Deleting asks for confirmation and leaves an audit line. Events with records stay, because future officers depend on them.
 - **The black band.** The header shares the page grid: RIPPLE's mark lines up with the event title, and the gold block runs to the left edge as on usm.edu. The event's actions sit together on the right, and a faint gold ripple watermark gives the black some depth.
 - **Feedback.** A two-pixel gold progress line shows while a request runs. The answer dims while it is recomputed. Toasts appear above the demo bar.

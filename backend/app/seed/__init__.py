@@ -32,7 +32,7 @@ RULE_SOURCES = {
     "tax": "food-form-tax",
     "apparel": "pcard-apparel",
     "gift": "pcard-gift-cards",
-    "inflatable": "staked-items",
+    "inflatable": "lawn-inflatables",
     "structures": "staked-items",
     "contract": "contract-review",
     "performer": "purchasing-101-contractors",
@@ -117,6 +117,20 @@ def schema_is_current():
     return "office" in {c["name"] for c in tables.get_columns("workflow_tasks")}
 
 
+def sync_sources(db):
+    """Citations live in code; make the database match them without touching any event data."""
+    for id, (name, version, url, passage) in CITATIONS.items():
+        row = db.get(PolicySource, id) or PolicySource(id=id)
+        row.name, row.version, row.source_url, row.passage = name, version, url, passage
+        row.review_status = "PUBLISHED" if url else "LINK_PENDING"
+        db.add(row)
+    db.flush()
+    for key, source in RULE_SOURCES.items():
+        rule = db.get(PolicyRule, key)
+        if rule and rule.source_id != source:
+            rule.source_id = source
+
+
 def initialize():
     if not schema_is_current():
         # Local synthetic demo data only: rebuild rather than migrate an outdated schema.
@@ -131,6 +145,9 @@ def initialize():
         pdf(SAMPLES / name, poison, receipt)
     with SessionLocal() as db:
         if db.get(User, "rha-treasurer"):
+            # Existing data: keep events and knowledge, but bring cited sources up to date.
+            sync_sources(db)
+            db.commit()
             return
         for id, name in [
             ("rha", "Residence Hall Association"),

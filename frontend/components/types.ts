@@ -176,6 +176,7 @@ export type Analysis = {
   feasibility: Feasibility;
   budget: {
     total: string | null;
+    missing?: string[];
     gratuity: string | null;
     potential_avoidable_charge: string;
     restricted_purchase_amount: string;

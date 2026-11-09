@@ -56,6 +56,9 @@ class PlanDraft(BaseModel):
         None, description="university = SGA or department funds; org_account = dues/fundraising"
     )
     activities: list[Activity] = Field(default_factory=list)
+    removed_activities: list[Activity] = Field(
+        default_factory=list, description="Activities the student said they no longer want"
+    )
     vendor_name: str | None = Field(None, max_length=160)
 
 
@@ -76,6 +79,61 @@ VENUES = [
     ("outdoor_space", r"\b(lawn|outdoors?|outside|field|park|plaza|quad)\b"),
     ("campus_building", r"\b(classroom|auditorium|library|lecture hall)\b"),
 ]
+
+
+# Words that end a leading event name ("Mugs and Movies inside the RHA center…").
+NAME_STOP = re.compile(
+    r"\b(on|in|at|inside|outside|near|for|with|this|next|tomorrow|tonight|today|from|during|"
+    r"after|before|around|about|is|are|will|was|by)\b|\d",
+    re.I,
+)
+NOT_A_NAME = re.compile(
+    r"^(we|i|our|us|it|its|there|this|that|the|a|an|my|your|you|they|he|she|planning|hosting|"
+    r"having|doing|can|could|should|would|how|what|when|where|actually|also|yes|no|ok|okay|"
+    r"hi|hello|hey|so|and|but|please|need|want|let|not|add|remove|drop|skip|cancel|change|"
+    r"make|move|switch|update|use|maybe|just|only|now|instead|still)\b",
+    re.I,
+)
+# "no bounce house", "without gift cards", "not doing the DJ" — but not "not sure about the DJ".
+NEGATION = re.compile(
+    r"\b(no|not|without|skip(?:ping)?|drop(?:ping)?|remove|cancel(?:l?ing)?|instead of)\b"
+    r"(?:\s+\S+){0,3}\s*$"
+)
+UNSURE = re.compile(r"\bnot\s+(sure|certain|decided|yet)\b")
+
+
+def _name(text: str) -> str | None:
+    """A short leading event name, or None when the description doesn't start with one."""
+    first = re.split(r"[.,;:!?\n(]|\s[—–-]\s", text.strip(), maxsplit=1)[0]
+    stop = NAME_STOP.search(first)
+    phrase = (first[: stop.start()] if stop else first).strip(" '\"“”‘’")
+    words = phrase.split()
+    if (
+        not 1 <= len(words) <= 6
+        or NOT_A_NAME.match(phrase)
+        or not re.search(r"[A-Za-z]{3}", phrase)
+    ):
+        return None
+    # A lone activity word ("Pizza", "Catered") describes the event rather than naming it.
+    if len(words) == 1 and any(re.search(p, phrase.lower()) for p in KEYWORDS.values()):
+        return None
+    return phrase[0].upper() + phrase[1:]
+
+
+def _activities(t: str) -> tuple[list[str], list[str]]:
+    """Activities mentioned, split into wanted and no-longer-wanted by the words just before."""
+    last: dict[str, bool] = {}
+    for activity, pattern in KEYWORDS.items():
+        for m in re.finditer(pattern, t):
+            clause = re.split(
+                r"[.,;!?]|\b(?:and|but|plus|also)\b", t[max(0, m.start() - 48) : m.start()]
+            )[-1]
+            if UNSURE.search(clause):
+                continue
+            last[activity] = not NEGATION.search(clause)
+    wanted = [a for a in KEYWORDS if last.get(a) is True]
+    removed = [a for a in KEYWORDS if last.get(a) is False]
+    return wanted, removed
 
 
 def _date(text: str, today: date) -> date | None:
@@ -132,12 +190,18 @@ def local_parse(text: str, today: date) -> PlanDraft:
         draft.funding_source = "university"
     elif re.search(r"our own|\bdues\b|fundrais|our account|org account|bank account", t):
         draft.funding_source = "org_account"
-    draft.activities = [a for a, pattern in KEYWORDS.items() if re.search(pattern, t)]
-    m = re.search(
-        r"\b(?:from|by|with|catered by)\s+([A-Z][\w'.]*(?:\s+(?:&|and|[A-Z][\w'.]*)){0,4})", text
-    )
-    if m and m[1].split()[0].lower() not in MONTHS:
-        draft.vendor_name = m[1].strip()
+    draft.activities, draft.removed_activities = _activities(t)
+    draft.event_name = _name(text)
+    if re.search(r"\b(eagle dining|aramark)\b", t):
+        # Campus dining in any capitalization ("Food from Eagle dining").
+        draft.vendor_name = "Eagle Dining"
+    else:
+        m = re.search(
+            r"\b(?:from|by|with|catered by)\s+([A-Z][\w'.]*(?:\s+(?:&|and|[A-Z][\w'.]*)){0,4})",
+            text,
+        )
+        if m and m[1].split()[0].lower() not in MONTHS:
+            draft.vendor_name = m[1].strip()
     return draft
 
 
@@ -162,10 +226,16 @@ def missing(facts: dict) -> list[dict]:
 def merge(facts: dict, draft: PlanDraft) -> dict:
     """What the student just said wins; anything they didn't mention is kept."""
     merged = dict(facts)
-    values = draft.model_dump(mode="json", exclude={"event_name", "vendor_name", "activities"})
+    values = draft.model_dump(
+        mode="json", exclude={"event_name", "vendor_name", "activities", "removed_activities"}
+    )
     merged.update({k: v for k, v in values.items() if v is not None})
-    if draft.activities:
-        merged["activities"] = list(dict.fromkeys(draft.activities))
+    # Follow-ups add to the plan; "no …" takes an activity out. Nothing else is dropped.
+    removed = set(draft.removed_activities)
+    kept = [a for a in facts.get("activities", []) if a not in removed]
+    merged["activities"] = list(
+        dict.fromkeys([*kept, *(a for a in draft.activities if a not in removed)])
+    )
     if draft.vendor_name and not (facts.get("vendor") or {}).get("name"):
         merged["vendor"] = {**(facts.get("vendor") or {}), "name": draft.vendor_name}
     return merged
